@@ -65,10 +65,12 @@
     └── System/                   # Config.md、Taxonomy.md、Templates/、Memory/preferences.md、Logs/、Merged/
 ```
 
-## 常用诊断命令
+## 日常更新与诊断命令
 
 ```powershell
-node scripts/vault-index.mjs where                 # 查看当前绑定的笔记库与环境状态
+node scripts/bootstrap.mjs --update                # 一键拉取 GitHub 最新代码并按需重建/部署插件
+node scripts/vault-index.mjs update-check          # 立即检查 GitHub 远端与本地插件是否有更新
+node scripts/vault-index.mjs where                 # 查看当前绑定的笔记库、环境与更新状态
 node scripts/vault-index.mjs cli-check             # 检查 Obsidian CLI 是否可用
 node scripts/vault-index.mjs config                # 查看合并后的共享配置与排版风格
 node scripts/vault-index.mjs pending               # 待摘要 / 待移入 / 待入库清单

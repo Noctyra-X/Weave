@@ -12,6 +12,9 @@
 
 **每次执行任意 `weave-*` Skill 前，先跑 `node scripts/vault-index.mjs where`**：
 - 如果返回 `needsSetup: true`（未绑定或路径不存在），**不要猜路径或报错退出**，先按 `.agents/skills/weave-setup/SKILL.md` 询问用户笔记库位置（以及是否开启独立 Git 备份、领域偏好），通过 `node scripts/vault-index.mjs setup --vault "<路径>"` 绑定到 `~/.weave/config.json` 后再继续。
+- **自动更新检查**：`where` 会同时返回 `update` 字段（本地 0ms 校验插件部署差异 + 30 分钟缓存的 GitHub 远端检查，断网静默跳过）。
+  - 若 `update.remoteBehind > 0`：在回复开头用一句话提示用户「GitHub 有 N 个新提交（`remoteLatestSummary`），是否先运行 `node scripts/bootstrap.mjs --update` 同步最新代码并重新部署插件？」，**不要静默强制 `git pull`**，经用户确认后再执行。
+  - 若仅 `update.pluginNeedsDeploy === true`（本地仓库插件代码比笔记库里已部署的版本新，例如刚拉完代码）：提示用户或运行 `node scripts/bootstrap.mjs --skip-install` 同步部署到笔记库，并提醒在 Obsidian 按 `Ctrl+R` 重载。
 - 下文目录均相对于 `where` 返回的 `<vaultPath>`，Obsidian CLI 参数用 `vault=<vaultName>`（由 `where` / `cli-check` 返回）。
 
 ## 1. 目录
@@ -82,8 +85,9 @@ Agent 产出:                       ready ──(AI 入库)──> filed
 
 | 命令 | 作用 |
 | :-- | :-- |
-| `where` | 查看当前绑定的笔记库路径、`isGitRepo`、以及是否需要首次引导（`needsSetup`） |
+| `where` | 查看当前绑定的笔记库路径、`isGitRepo`、`needsSetup` 以及插件/远端更新状态（`update`） |
 | `setup --vault <path>` | 绑定笔记库路径到 `~/.weave/config.json`（可选 `--create` 建目录、`--init-git` 开独立 Git） |
+| `update-check` | 强制联网检查 GitHub 远端新提交与本地 Obsidian 插件是否需要重新部署 |
 | `config` | 读取 `Assets/System/Config.md` 合并默认值后的共享配置（目录、分类列表、开关） |
 | `pending` | 列出需要处理的文件：Inbox 里缺摘要的、标为 `learning` 待移动的、所有 `ready` 的 |
 | `index [folder]` | 列出笔记的路径、标题、属性 |

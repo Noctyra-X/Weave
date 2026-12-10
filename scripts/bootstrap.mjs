@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Weave（思纬）一键装机 / 多机衔接脚本
+ * Weave（思纬）一键装机 / 一键更新脚本
  *
  * 用法：
- *   node scripts/bootstrap.mjs --vault "C:\Users\<你>\Desktop\Weave"
- *   node scripts/bootstrap.mjs                  # 若已绑定 ~/.weave/config.json 则沿用现有路径
- *   node scripts/bootstrap.mjs --skip-install   # 跳过 npm ci，仅重新构建与部署
+ *   node scripts/bootstrap.mjs --vault "C:\Users\<你>\Desktop\Weave"   # 新电脑首次初始化
+ *   node scripts/bootstrap.mjs --update                                # 拉取 GitHub 最新代码并按需重建/部署插件
+ *   node scripts/bootstrap.mjs --skip-install                          # 跳过 npm ci，仅重新构建与部署
  */
 
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -23,6 +23,7 @@ const args = process.argv.slice(2);
 let vaultArg = '';
 let skipInstall = false;
 let createVault = false;
+let updateMode = false;
 
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -32,15 +33,19 @@ for (let i = 0; i < args.length; i++) {
     skipInstall = true;
   } else if (a === '--create') {
     createVault = true;
+  } else if (a === '--update') {
+    updateMode = true;
   } else if (a === '-h' || a === '--help') {
-    console.log(`Weave 一键装机脚本
+    console.log(`Weave 一键装机 / 更新脚本
 
 用法：
   node scripts/bootstrap.mjs [--vault <笔记库路径>] [--create] [--skip-install]
+  node scripts/bootstrap.mjs --update
 
 选项：
   --vault <路径>   绑定本地 Obsidian 笔记库路径到 ~/.weave/config.json
   --create         若目标笔记库目录尚不存在，自动创建基础目录与模板
+  --update         安全执行 git pull --ff-only，按变动重装依赖、构建并部署插件
   --skip-install   跳过 npm 依赖安装，仅执行构建与插件部署`);
     process.exit(0);
   }
@@ -57,6 +62,12 @@ function run(cmd, cmdArgs, cwd) {
   }
 }
 
+function gitOut(gitArgs) {
+  const res = spawnSync('git', ['-C', repoRoot, ...gitArgs], { encoding: 'utf8' });
+  if (res.status !== 0) return '';
+  return res.stdout.trim();
+}
+
 function readConfiguredVault() {
   try {
     const cfgPath = path.join(os.homedir(), '.weave', 'config.json');
@@ -68,8 +79,49 @@ function readConfiguredVault() {
   }
 }
 
+function clearUpdateCache() {
+  try {
+    const cachePath = path.join(os.homedir(), '.weave', 'update-cache.json');
+    if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath);
+  } catch {
+    // ignore
+  }
+}
+
+function needsDepsInstall(pkgDir, pkgPrefix, changedFiles) {
+  if (skipInstall) return false;
+  if (!fs.existsSync(path.join(pkgDir, 'node_modules'))) return true;
+  if (!updateMode) return true;
+  return changedFiles.some(
+    (f) => f === `${pkgPrefix}/package.json` || f === `${pkgPrefix}/package-lock.json`,
+  );
+}
+
 function main() {
-  console.log('=== Weave（思纬）多机环境初始化 ===\n');
+  console.log(updateMode ? '=== Weave（思纬）同步更新 ===\n' : '=== Weave（思纬）多机环境初始化 ===\n');
+
+  let changedFiles = [];
+  let pulledCommits = 0;
+
+  if (updateMode) {
+    const dirty = gitOut(['status', '--porcelain']);
+    if (dirty) {
+      throw new Error('当前代码仓库有未提交改动，已中止自动拉取以免冲突；请先 commit 或 stash 后再运行 --update。');
+    }
+    const oldHead = gitOut(['rev-parse', 'HEAD']);
+    console.log('[0/4] 从 GitHub 拉取最新代码（git pull --ff-only）...');
+    run('git', ['-C', repoRoot, 'pull', '--ff-only'], repoRoot);
+    const newHead = gitOut(['rev-parse', 'HEAD']);
+    if (oldHead && newHead && oldHead !== newHead) {
+      const diff = gitOut(['diff', '--name-only', `${oldHead}..${newHead}`]);
+      changedFiles = diff ? diff.split(/\r?\n/).filter(Boolean) : [];
+      const cnt = Number(gitOut(['rev-list', '--count', `${oldHead}..${newHead}`])) || 0;
+      pulledCommits = cnt;
+      console.log(`✔ 已拉取 ${pulledCommits} 个新提交，涉及 ${changedFiles.length} 个文件。\n`);
+    } else {
+      console.log('✔ 远端已是最新提交，继续检查本地构建与插件部署。\n');
+    }
+  }
 
   // 1. 绑定 Vault 路径（若传入 --vault）
   if (vaultArg) {
@@ -92,8 +144,8 @@ function main() {
 
   // 2. 构建 Obsidian 插件并部署到 Vault
   const pluginDir = path.join(repoRoot, 'packages', 'obsidian-plugin');
-  console.log('\n[2/4] 安装并构建 Obsidian 插件（weave-workspace）...');
-  if (!skipInstall) {
+  console.log('\n[2/4] 构建并部署 Obsidian 插件（weave-workspace）...');
+  if (needsDepsInstall(pluginDir, 'packages/obsidian-plugin', changedFiles)) {
     run(npmCmd, [fs.existsSync(path.join(pluginDir, 'package-lock.json')) ? 'ci' : 'install'], pluginDir);
   }
   run(npmCmd, ['run', 'build'], pluginDir);
@@ -105,19 +157,42 @@ function main() {
 
   // 3. 构建 RSS 工具
   const rssDir = path.join(repoRoot, 'packages', 'rss');
-  console.log('\n[3/4] 安装并构建 RSS 筛选工具...');
-  if (!skipInstall) {
-    run(npmCmd, [fs.existsSync(path.join(rssDir, 'package-lock.json')) ? 'ci' : 'install'], rssDir);
+  const rssChanged = !updateMode || !fs.existsSync(path.join(rssDir, 'dist', 'cli.mjs')) || changedFiles.some((f) => f.startsWith('packages/rss/'));
+  if (rssChanged) {
+    console.log('\n[3/4] 构建 RSS 筛选工具...');
+    if (needsDepsInstall(rssDir, 'packages/rss', changedFiles)) {
+      run(npmCmd, [fs.existsSync(path.join(rssDir, 'package-lock.json')) ? 'ci' : 'install'], rssDir);
+    }
+    run(npmCmd, ['run', 'build'], rssDir);
+  } else {
+    console.log('\n[3/4] RSS 工具无变动，跳过构建。');
   }
-  run(npmCmd, ['run', 'build'], rssDir);
 
   // 4. 构建浏览器剪藏扩展
   const clipperDir = path.join(repoRoot, 'packages', 'web-clipper');
-  console.log('\n[4/4] 安装并构建浏览器剪藏扩展...');
-  if (!skipInstall) {
-    run(npmCmd, [fs.existsSync(path.join(clipperDir, 'package-lock.json')) ? 'ci' : 'install'], clipperDir);
+  const clipperChanged = !updateMode || !fs.existsSync(path.join(clipperDir, 'dist', 'manifest.json')) || changedFiles.some((f) => f.startsWith('packages/web-clipper/'));
+  if (clipperChanged) {
+    console.log('\n[4/4] 构建浏览器剪藏扩展...');
+    if (needsDepsInstall(clipperDir, 'packages/web-clipper', changedFiles)) {
+      run(npmCmd, [fs.existsSync(path.join(clipperDir, 'package-lock.json')) ? 'ci' : 'install'], clipperDir);
+    }
+    run(npmCmd, ['run', 'build'], clipperDir);
+  } else {
+    console.log('\n[4/4] 浏览器剪藏扩展无变动，跳过构建。');
   }
-  run(npmCmd, ['run', 'build'], clipperDir);
+
+  clearUpdateCache();
+
+  if (updateMode) {
+    console.log('\n✔ Weave 同步更新完成！');
+    if (vaultReady) {
+      console.log('  - 请在 Obsidian 中按 Ctrl+R 重载以加载最新插件。');
+    }
+    if (clipperChanged && pulledCommits > 0) {
+      console.log('  - 浏览器剪藏扩展有更新，请在 Chrome / Edge 扩展管理页点一下「刷新」。');
+    }
+    return;
+  }
 
   console.log('\n✔ Weave 初始化完成！接下来只需完成以下本机配置：');
   let step = 1;
@@ -134,6 +209,6 @@ function main() {
 try {
   main();
 } catch (err) {
-  console.error('\n✖ 初始化中断：', err instanceof Error ? err.message : String(err));
+  console.error('\n✖ 执行中断：', err instanceof Error ? err.message : String(err));
   process.exit(1);
 }

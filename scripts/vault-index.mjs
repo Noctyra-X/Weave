@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // vault-index.mjs — 零依赖的 Vault 扫描工具，给 AI Skill 提供确定性的数据。
 // 用法: node scripts/vault-index.mjs <command> [args] [--vault <path>] [--top N]
-// 命令: where | setup | config | pending | index [folder] | tags | taxonomy | related <file> | duplicates <file> | backlinks <file> | cli-check
+// 命令: where | setup | update-check | config | pending | index [folder] | tags | taxonomy | related <file> | duplicates <file> | backlinks <file> | cli-check
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,6 +27,8 @@ const [command, ...rest] = positional;
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 const USER_CONFIG_FILE = path.join(os.homedir(), '.weave', 'config.json');
+const UPDATE_CACHE_FILE = path.join(os.homedir(), '.weave', 'update-cache.json');
+const UPDATE_CACHE_TTL_MS = 30 * 60 * 1000; // 30 分钟内复用远端检查结果，避免每次联网拖慢速度
 
 function readUserConfig() {
   try {
@@ -577,6 +579,173 @@ function isInsideGitRepo(dirPath) {
   return res.status === 0 && (res.stdout || '').trim() === 'true';
 }
 
+function getNewestMtime(dirPath) {
+  let newest = 0;
+  if (!fs.existsSync(dirPath)) return newest;
+  for (const ent of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const full = path.join(dirPath, ent.name);
+    if (ent.isDirectory()) {
+      newest = Math.max(newest, getNewestMtime(full));
+    } else {
+      try {
+        newest = Math.max(newest, fs.statSync(full).mtimeMs);
+      } catch {
+        // ignore stat errors
+      }
+    }
+  }
+  return newest;
+}
+
+function checkLocalPluginDrift(vaultExists) {
+  if (!vaultExists) return { pluginNeedsDeploy: false, pluginReason: 'vault-missing' };
+  const srcDir = path.join(repoRoot, 'packages', 'obsidian-plugin');
+  const dstDir = path.join(VAULT, '.obsidian', 'plugins', 'weave-workspace');
+  if (!fs.existsSync(srcDir)) return { pluginNeedsDeploy: false, pluginReason: 'no-source' };
+
+  const dstMain = path.join(dstDir, 'main.js');
+  const dstManifest = path.join(dstDir, 'manifest.json');
+  const dstStyles = path.join(dstDir, 'styles.css');
+  if (!fs.existsSync(dstMain) || !fs.existsSync(dstManifest) || !fs.existsSync(dstStyles)) {
+    return { pluginNeedsDeploy: true, pluginReason: 'not-deployed' };
+  }
+
+  for (const name of ['manifest.json', 'styles.css']) {
+    const a = fs.readFileSync(path.join(srcDir, name));
+    const b = fs.readFileSync(path.join(dstDir, name));
+    if (!a.equals(b)) return { pluginNeedsDeploy: true, pluginReason: `${name}-differs` };
+  }
+
+  const srcBuiltMain = path.join(srcDir, 'main.js');
+  if (fs.existsSync(srcBuiltMain)) {
+    const a = fs.readFileSync(srcBuiltMain);
+    const b = fs.readFileSync(dstMain);
+    if (!a.equals(b)) return { pluginNeedsDeploy: true, pluginReason: 'bundle-differs' };
+  }
+
+  const deployedMtime = fs.statSync(dstMain).mtimeMs;
+  const newestSrcMtime = getNewestMtime(path.join(srcDir, 'src'));
+  if (newestSrcMtime > deployedMtime + 1500) {
+    return { pluginNeedsDeploy: true, pluginReason: 'source-newer' };
+  }
+
+  return { pluginNeedsDeploy: false, pluginReason: 'up-to-date' };
+}
+
+function readUpdateCache() {
+  try {
+    if (!fs.existsSync(UPDATE_CACHE_FILE)) return null;
+    const raw = JSON.parse(fs.readFileSync(UPDATE_CACHE_FILE, 'utf8'));
+    return raw && typeof raw === 'object' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeUpdateCache(data) {
+  try {
+    fs.mkdirSync(path.dirname(UPDATE_CACHE_FILE), { recursive: true });
+    fs.writeFileSync(UPDATE_CACHE_FILE, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  } catch {
+    // ignore cache write failure
+  }
+}
+
+function checkUpdateStatus({ forceRemote = false, skipRemote = false } = {}) {
+  const vaultExists = Boolean(VAULT && fs.existsSync(VAULT));
+  const localPlugin = checkLocalPluginDrift(vaultExists);
+
+  const headRes = spawnSync('git', ['-C', repoRoot, 'rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 2000 });
+  const localHead = headRes.status === 0 ? headRes.stdout.trim() : '';
+  const remoteUrlRes = spawnSync('git', ['-C', repoRoot, 'remote', 'get-url', 'origin'], {
+    encoding: 'utf8',
+    timeout: 2000,
+  });
+  const hasRemote = remoteUrlRes.status === 0 && Boolean(remoteUrlRes.stdout.trim());
+
+  let remoteBehind = 0;
+  let remoteLatestSummary = '';
+  let remoteCheckedAt = '';
+  let fromCache = false;
+  let remoteOffline = false;
+
+  if (hasRemote && localHead && !skipRemote) {
+    const cache = readUpdateCache();
+    const cacheFresh =
+      !forceRemote &&
+      cache &&
+      cache.repoRoot === repoRoot &&
+      cache.localHead === localHead &&
+      typeof cache.checkedAtMs === 'number' &&
+      Date.now() - cache.checkedAtMs < UPDATE_CACHE_TTL_MS;
+
+    if (cacheFresh) {
+      remoteBehind = Number(cache.remoteBehind || 0);
+      remoteLatestSummary = String(cache.remoteLatestSummary || '');
+      remoteCheckedAt = String(cache.checkedAt || '');
+      fromCache = true;
+    } else {
+      const fetchRes = spawnSync('git', ['-C', repoRoot, 'fetch', 'origin', '--quiet'], {
+        encoding: 'utf8',
+        timeout: 3500,
+      });
+      if (fetchRes.status === 0) {
+        const upRes = spawnSync(
+          'git',
+          ['-C', repoRoot, 'rev-parse', '--abbrev-ref', '@{u}'],
+          { encoding: 'utf8', timeout: 2000 },
+        );
+        const upstream = upRes.status === 0 && upRes.stdout.trim() ? upRes.stdout.trim() : 'origin/main';
+        const cntRes = spawnSync(
+          'git',
+          ['-C', repoRoot, 'rev-list', '--count', `HEAD..${upstream}`],
+          { encoding: 'utf8', timeout: 2000 },
+        );
+        if (cntRes.status === 0) {
+          remoteBehind = Number(cntRes.stdout.trim()) || 0;
+          if (remoteBehind > 0) {
+            const logRes = spawnSync(
+              'git',
+              ['-C', repoRoot, 'log', '-1', '--format=%h %s', upstream],
+              { encoding: 'utf8', timeout: 2000 },
+            );
+            if (logRes.status === 0) remoteLatestSummary = logRes.stdout.trim();
+          }
+        }
+        const now = new Date();
+        remoteCheckedAt = now.toISOString();
+        writeUpdateCache({
+          repoRoot,
+          localHead,
+          remoteBehind,
+          remoteLatestSummary,
+          checkedAt: remoteCheckedAt,
+          checkedAtMs: now.getTime(),
+        });
+      } else {
+        remoteOffline = true;
+      }
+    }
+  }
+
+  const hasUpdate = remoteBehind > 0 || localPlugin.pluginNeedsDeploy;
+  return {
+    hasUpdate,
+    remoteBehind,
+    remoteLatestSummary,
+    remoteCheckedAt,
+    fromCache,
+    remoteOffline,
+    pluginNeedsDeploy: localPlugin.pluginNeedsDeploy,
+    pluginReason: localPlugin.pluginReason,
+    updateCommand: remoteBehind > 0
+      ? 'node scripts/bootstrap.mjs --update'
+      : localPlugin.pluginNeedsDeploy
+        ? 'node scripts/bootstrap.mjs --skip-install'
+        : '',
+  };
+}
+
 function cmdWhere() {
   const exists = Boolean(VAULT && fs.existsSync(VAULT));
   const hasConfigNote = exists && fs.existsSync(path.join(VAULT, 'Assets', 'System', 'Config.md'));
@@ -584,6 +753,10 @@ function cmdWhere() {
   const hasTaxonomy = exists && fs.existsSync(path.join(VAULT, 'Assets', 'System', 'Taxonomy.md'));
   const isGitRepo = isInsideGitRepo(VAULT);
   const needsSetup = !binding.configured || !exists;
+  const update = checkUpdateStatus({
+    forceRemote: Boolean(flags.force),
+    skipRemote: Boolean(flags['no-update-check']),
+  });
   return {
     configured: binding.configured,
     source: binding.source,
@@ -597,7 +770,12 @@ function cmdWhere() {
     needsSetup,
     configFile: USER_CONFIG_FILE,
     repoPath: repoRoot,
+    update,
   };
+}
+
+function cmdUpdateCheck() {
+  return checkUpdateStatus({ forceRemote: true, skipRemote: false });
 }
 
 const VAULT_GITIGNORE = `# Obsidian per-device state & plugins (binaries, API keys, certs)
@@ -680,6 +858,7 @@ function fail(msg) {
 const bootstrapCommands = {
   where: cmdWhere,
   setup: cmdSetup,
+  'update-check': cmdUpdateCheck,
 };
 const vaultCommands = {
   config: cmdConfig,
