@@ -1,0 +1,9 @@
+{
+  "id": "weave-workspace",
+  "name": "Weave 工作台",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Weave（思纬）工作台：Bento 主页、Inbox/Workbench 笔记一键流转（开始学习 / 待入库 / 撤回）、共享配置同步与状态栏待处理计数。",
+  "author": "Weave",
+  "isDesktopOnly": false
+}

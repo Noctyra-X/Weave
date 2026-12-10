@@ -1,0 +1,25 @@
+# Obsidian per-device state & plugins (binaries, API keys, certs)
+Weave/.obsidian/workspace.json
+Weave/.obsidian/workspace-mobile.json
+Weave/.obsidian/cache
+Weave/.obsidian/plugins/
+Weave/.trash/
+
+# Node & Python build/test outputs
+node_modules/
+dist/
+packages/obsidian-plugin/main.js
+packages/obsidian-plugin/test/output/
+packages/web-clipper/test/output/
+__pycache__/
+*.pyc
+.venv/
+*.log
+
+# Secrets
+.env
+*.local.json
+
+# OS
+.DS_Store
+Thumbs.db

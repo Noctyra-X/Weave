@@ -1,0 +1,8 @@
+.env
+data/
+tmp/
+models/
+__pycache__/
+*.pyc
+test/output/
+cookies.txt

@@ -1,0 +1,713 @@
+import { MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, debounce } from 'obsidian';
+import {
+  DEFAULT_HOME_WIDGETS,
+  DEFAULT_SETTINGS,
+  addMilestoneToMarkdown,
+  addSubtaskToMarkdown,
+  addTaskToMarkdown,
+  buildEmptyTasksMarkdown,
+  classifyNote,
+  computeTransition,
+  localDate,
+  mergeConfigFromFrontmatter,
+  moveTaskSectionInMarkdown,
+  normalizeFolder,
+  parseSharedConfig,
+  removeTaskLineFromMarkdown,
+  renameTaskLineInMarkdown,
+  renderNoteTemplate,
+  renderPlanTemplate,
+  replaceCategoryRulesInMarkdown,
+  resolveTargetPath,
+  sanitizeTitle,
+  toggleMilestoneFocusInMarkdown,
+  toggleMilestoneInMarkdown,
+  toggleTaskInMarkdown,
+  type CategoryRule,
+  type NoteContext,
+  type PlanHorizon,
+  type PlanStatus,
+  type WeaveAction,
+  type WeaveSettings,
+  type SharedConfig,
+} from './core';
+import { removeBanner, renderBanner } from './banner';
+import { WeaveHomeView, VIEW_TYPE_WEAVE_HOME } from './home-view';
+import { NewNoteModal } from './new-note-modal';
+import { NewPlanModal, type NewPlanInput } from './new-plan-modal';
+import { WeaveSettingTab } from './settings';
+
+export default class WeavePlugin extends Plugin {
+  settings: WeaveSettings = { ...DEFAULT_SETTINGS, homeWidgets: { ...DEFAULT_HOME_WIDGETS } };
+  private localSettings: WeaveSettings = { ...DEFAULT_SETTINGS, homeWidgets: { ...DEFAULT_HOME_WIDGETS } };
+  private recentSelfWrites = new Map<string, number>();
+  private scheduleRefresh = debounce(() => {
+    this.syncSettingsFromConfigNote();
+    this.refreshAllBanners();
+    this.refreshHomeViews();
+  }, 150, true);
+
+  private markSelfWrite(filePath: string): void {
+    this.recentSelfWrites.set(filePath, Date.now());
+  }
+
+  private isRecentSelfWrite(filePath: string): boolean {
+    const ts = this.recentSelfWrites.get(filePath);
+    if (!ts) return false;
+    if (Date.now() - ts < 650) return true;
+    this.recentSelfWrites.delete(filePath);
+    return false;
+  }
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+
+    this.registerView(VIEW_TYPE_WEAVE_HOME, (leaf) => new WeaveHomeView(leaf, this));
+    this.addRibbonIcon('home', '打开 Weave 工作台', () => {
+      void this.activateHomeView();
+    });
+
+    this.addSettingTab(new WeaveSettingTab(this.app, this));
+    this.registerCommands();
+    this.registerContextMenu();
+    this.registerEvents();
+
+    this.app.workspace.onLayoutReady(() => {
+      this.syncSettingsFromConfigNote();
+      this.refreshAllBanners();
+      this.refreshHomeViews();
+    });
+  }
+
+  onunload(): void {
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (leaf.view instanceof MarkdownView) {
+        removeBanner(leaf.view);
+      }
+    });
+  }
+
+  async loadSettings(): Promise<void> {
+    const stored = (await this.loadData()) as Partial<WeaveSettings> | null;
+    this.localSettings = {
+      ...DEFAULT_SETTINGS,
+      ...(stored || {}),
+      homeWidgets: {
+        ...DEFAULT_HOME_WIDGETS,
+        ...(stored?.homeWidgets || {}),
+      },
+    };
+    if (this.localSettings.noteTemplatePath === 'System/Templates/Note.md') {
+      this.localSettings.noteTemplatePath = DEFAULT_SETTINGS.noteTemplatePath;
+    }
+    this.settings = { ...this.localSettings, homeWidgets: { ...this.localSettings.homeWidgets } };
+  }
+
+  /** 从 Vault 的 Assets/System/Config.md 热读取共享配置，覆盖目录和工作流开关 */
+  syncSettingsFromConfigNote(): void {
+    const cfgFile = this.app.vault.getAbstractFileByPath(this.localSettings.configNotePath);
+    if (!(cfgFile instanceof TFile)) {
+      this.settings = { ...this.localSettings };
+      return;
+    }
+    const fm = this.app.metadataCache.getFileCache(cfgFile)?.frontmatter;
+    this.settings = mergeConfigFromFrontmatter(this.localSettings, fm);
+  }
+
+  hasConfigNote(): boolean {
+    return this.app.vault.getAbstractFileByPath(this.localSettings.configNotePath) instanceof TFile;
+  }
+
+  async openConfigNote(): Promise<void> {
+    const cfgFile = this.app.vault.getAbstractFileByPath(this.localSettings.configNotePath);
+    if (!(cfgFile instanceof TFile)) {
+      new Notice(`找不到配置笔记：${this.localSettings.configNotePath}`);
+      return;
+    }
+    await this.app.workspace.getLeaf(false).openFile(cfgFile);
+  }
+
+  async loadSharedConfig(): Promise<SharedConfig> {
+    const cfgFile = this.app.vault.getAbstractFileByPath(this.localSettings.configNotePath);
+    if (!(cfgFile instanceof TFile)) {
+      return parseSharedConfig(null, '');
+    }
+    const fm = this.app.metadataCache.getFileCache(cfgFile)?.frontmatter;
+    const content = await this.app.vault.read(cfgFile);
+    return parseSharedConfig(fm, content);
+  }
+
+  async updateSharedConfig(key: string, value: unknown): Promise<void> {
+    const cfgFile = this.app.vault.getAbstractFileByPath(this.localSettings.configNotePath);
+    if (cfgFile instanceof TFile) {
+      await this.app.fileManager.processFrontMatter(cfgFile, (fm) => {
+        fm[key] = value;
+      });
+      this.syncSettingsFromConfigNote();
+      this.refreshAllBanners();
+    }
+  }
+
+  async saveCategoryRules(rules: CategoryRule[]): Promise<void> {
+    const cleaned = rules
+      .map((r) => ({
+        category: sanitizeTitle(r.category, 30),
+        guidance: r.guidance.trim(),
+      }))
+      .filter((r) => r.category.length > 0);
+    if (!cleaned.length) {
+      new Notice('至少需要保留 1 个 Notes 分类');
+      return;
+    }
+
+    const cfgFile = this.app.vault.getAbstractFileByPath(this.localSettings.configNotePath);
+    if (!(cfgFile instanceof TFile)) {
+      new Notice(`找不到配置笔记：${this.localSettings.configNotePath}`);
+      return;
+    }
+
+    // 去重分类名，保持优先级顺序
+    const seen = new Set<string>();
+    const uniqueRules: CategoryRule[] = [];
+    for (const r of cleaned) {
+      if (seen.has(r.category)) continue;
+      seen.add(r.category);
+      uniqueRules.push(r);
+    }
+
+    // 1. 更新正文里的分类归档指导表
+    await this.app.vault.process(cfgFile, (content) => replaceCategoryRulesInMarkdown(content, uniqueRules));
+    // 2. 同步更新 frontmatter 的 notes_categories 列表
+    await this.app.fileManager.processFrontMatter(cfgFile, (fm) => {
+      fm.notes_categories = uniqueRules.map((r) => r.category);
+    });
+    // 3. 如新增了尚不存在的一级分类目录，自动帮建（不删旧目录）
+    const notesRoot = normalizeFolder(this.settings.notesFolder) || 'Notes';
+    await this.ensureFolderExists(notesRoot);
+    for (const r of uniqueRules) {
+      await this.ensureFolderExists(`${notesRoot}/${r.category}`);
+    }
+
+    this.syncSettingsFromConfigNote();
+    new Notice(`已保存 ${uniqueRules.length} 条分类归档指导到 Config.md`);
+  }
+
+  async saveSettings(): Promise<void> {
+    this.localSettings = { ...this.settings, homeWidgets: { ...this.settings.homeWidgets } };
+    await this.saveData(this.localSettings);
+    this.syncSettingsFromConfigNote();
+    this.refreshAllBanners();
+    this.refreshHomeViews();
+  }
+
+  private getNoteContext(file: TFile | null): NoteContext | null {
+    if (!file) return null;
+    const cache = this.app.metadataCache.getFileCache(file);
+    return classifyNote(file.path, cache?.frontmatter, this.settings);
+  }
+
+  private registerEvents(): void {
+    this.registerEvent(this.app.workspace.on('active-leaf-change', () => this.refreshAllBanners()));
+    this.registerEvent(this.app.workspace.on('layout-change', () => this.refreshAllBanners()));
+    this.registerEvent(
+      this.app.metadataCache.on('changed', (file) => {
+        if (file && this.isRecentSelfWrite(file.path)) return;
+        this.scheduleRefresh();
+      }),
+    );
+    this.registerEvent(
+      this.app.vault.on('create', (file) => {
+        if (file && this.isRecentSelfWrite(file.path)) return;
+        this.scheduleRefresh();
+      }),
+    );
+    this.registerEvent(this.app.vault.on('delete', () => this.scheduleRefresh()));
+    this.registerEvent(this.app.vault.on('rename', () => this.scheduleRefresh()));
+  }
+
+  private registerCommands(): void {
+    this.addCommand({
+      id: 'start-learning',
+      name: 'Weave: 开始学习（设为 learning 并移入 Workbench）',
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        const file = view?.file ?? null;
+        const ctx = this.getNoteContext(file);
+        const ok = !!ctx && (ctx.actions.includes('start-learning') || ctx.actions.includes('move-to-workbench'));
+        if (!ok || !file) return false;
+        if (!checking) {
+          const action: WeaveAction = ctx.actions.includes('start-learning') ? 'start-learning' : 'move-to-workbench';
+          void this.performAction(file, action, view ?? undefined);
+        }
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'mark-ready',
+      name: 'Weave: 标记待入库（设为 ready）',
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        const file = view?.file ?? null;
+        const ctx = this.getNoteContext(file);
+        if (!ctx || !file || !ctx.actions.includes('mark-ready')) return false;
+        if (!checking) {
+          void this.performAction(file, 'mark-ready', view ?? undefined);
+        }
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'revert-status',
+      name: 'Weave: 撤回待入库状态',
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        const file = view?.file ?? null;
+        const ctx = this.getNoteContext(file);
+        if (!ctx || !file || !ctx.actions.includes('revert')) return false;
+        if (!checking) {
+          void this.performAction(file, 'revert', view ?? undefined);
+        }
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: 'new-workbench-note',
+      name: 'Weave: 新建手写笔记（Workbench）',
+      callback: () => this.openNewNoteModal(),
+    });
+
+    this.addCommand({
+      id: 'new-plan-note',
+      name: 'Weave: 新建长期规划（Assets/Plans）',
+      callback: () => this.openNewPlanModal(),
+    });
+
+    this.addCommand({
+      id: 'open-tasks',
+      name: 'Weave: 打开待办清单（Tasks.md）',
+      callback: () => {
+        void this.openTasksFile();
+      },
+    });
+
+    this.addCommand({
+      id: 'open-dashboard',
+      name: 'Weave: 打开 Weave 工作台',
+      callback: () => {
+        void this.activateHomeView();
+      },
+    });
+
+    this.addCommand({
+      id: 'open-home',
+      name: 'Weave: 打开 Home.md',
+      callback: () => {
+        void this.openMarkdownHome();
+      },
+    });
+  }
+
+  private registerContextMenu(): void {
+    this.registerEvent(
+      this.app.workspace.on('file-menu', (menu: Menu, abstractFile: TAbstractFile) => {
+        if (!(abstractFile instanceof TFile)) return;
+        const ctx = this.getNoteContext(abstractFile);
+        if (!ctx) return;
+
+        menu.addSeparator();
+        if (ctx.actions.includes('start-learning')) {
+          menu.addItem((item) =>
+            item
+              .setTitle('Weave: 开始学习')
+              .setIcon('book-open')
+              .onClick(() => void this.performAction(abstractFile, 'start-learning')),
+          );
+        } else if (ctx.actions.includes('move-to-workbench')) {
+          menu.addItem((item) =>
+            item
+              .setTitle('Weave: 移入 Workbench')
+              .setIcon('folder-input')
+              .onClick(() => void this.performAction(abstractFile, 'move-to-workbench')),
+          );
+        }
+        if (ctx.actions.includes('mark-ready')) {
+          menu.addItem((item) =>
+            item
+              .setTitle(ctx.zone === 'inbox' ? 'Weave: 不学，直接待入库' : 'Weave: 标记待入库（ready）')
+              .setIcon('check-circle')
+              .onClick(() => void this.performAction(abstractFile, 'mark-ready')),
+          );
+        }
+        if (ctx.actions.includes('revert')) {
+          menu.addItem((item) =>
+            item
+              .setTitle(ctx.zone === 'inbox' ? 'Weave: 撤回待决定' : 'Weave: 撤回，继续编辑')
+              .setIcon('undo')
+              .onClick(() => void this.performAction(abstractFile, 'revert')),
+          );
+        }
+      }),
+    );
+  }
+
+  private async ensureFolderExists(folderPath: string): Promise<void> {
+    const clean = normalizeFolder(folderPath);
+    if (!clean) return;
+    if (!this.app.vault.getAbstractFileByPath(clean)) {
+      await this.app.vault.createFolder(clean);
+    }
+  }
+
+  async performAction(file: TFile, action: WeaveAction, view?: MarkdownView): Promise<void> {
+    const ctx = this.getNoteContext(file);
+    if (!ctx) return;
+
+    const plan = computeTransition(ctx, action, this.settings);
+    if (!plan) return;
+
+    try {
+      await this.app.fileManager.processFrontMatter(file, (fm) => {
+        fm.status = plan.nextStatus;
+        fm.updated = plan.updated;
+      });
+
+      if (plan.moveToFolder) {
+        await this.ensureFolderExists(plan.moveToFolder);
+        const targetPath = resolveTargetPath(
+          plan.moveToFolder,
+          file.name,
+          (candidate) => !!this.app.vault.getAbstractFileByPath(candidate),
+        );
+        if (targetPath !== file.path) {
+          await this.app.fileManager.renameFile(file, targetPath);
+        }
+      }
+
+      if (plan.jumpToHeading && view) {
+        this.jumpToHeading(view, plan.jumpToHeading);
+      }
+
+      new Notice(plan.noticeText);
+      this.scheduleRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      new Notice(`Weave 操作失败：${msg}`);
+    }
+  }
+
+  private jumpToHeading(view: MarkdownView, heading: string): void {
+    const editor = view.editor;
+    if (!editor) return;
+    const total = editor.lineCount();
+    for (let i = 0; i < total; i++) {
+      if (editor.getLine(i).trim() === heading) {
+        let targetLine = Math.min(i + 1, total - 1);
+        if (editor.getLine(targetLine).trim().startsWith('<!--')) {
+          targetLine = Math.min(targetLine + 1, total - 1);
+        }
+        editor.setCursor({ line: targetLine, ch: 0 });
+        editor.scrollIntoView({ from: { line: targetLine, ch: 0 }, to: { line: targetLine, ch: 0 } }, true);
+        return;
+      }
+    }
+  }
+
+  async createWorkbenchNote(rawTitle: string): Promise<void> {
+    const cleanTitle = sanitizeTitle(rawTitle);
+    if (!cleanTitle) {
+      new Notice('标题不能为空或只含非法字符');
+      return;
+    }
+
+    const wb = normalizeFolder(this.settings.workbenchFolder) || 'Workbench';
+    await this.ensureFolderExists(wb);
+
+    let tplContent: string | null = null;
+    const tplFile = this.app.vault.getAbstractFileByPath(this.settings.noteTemplatePath);
+    if (tplFile instanceof TFile) {
+      tplContent = await this.app.vault.read(tplFile);
+    }
+
+    const content = renderNoteTemplate(tplContent, cleanTitle, localDate());
+    const targetPath = resolveTargetPath(
+      wb,
+      `${cleanTitle}.md`,
+      (candidate) => !!this.app.vault.getAbstractFileByPath(candidate),
+    );
+    const created = await this.app.vault.create(targetPath, content);
+    const leaf = this.app.workspace.getLeaf(false);
+    await leaf.openFile(created);
+
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (view?.editor) {
+      const lastLine = Math.max(0, view.editor.lineCount() - 1);
+      view.editor.setCursor({ line: lastLine, ch: view.editor.getLine(lastLine).length });
+      view.editor.focus();
+    }
+    new Notice(`已新建手写笔记：${created.basename}`);
+    this.scheduleRefresh();
+  }
+
+  openNewNoteModal(): void {
+    new NewNoteModal(this.app, (title) => this.createWorkbenchNote(title)).open();
+  }
+
+  openNewPlanModal(): void {
+    new NewPlanModal(this.app, (input) => this.createPlanNote(input)).open();
+  }
+
+  async ensureTasksFile(): Promise<TFile> {
+    const tasksPath = this.settings.tasksFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Tasks.md';
+    const existing = this.app.vault.getAbstractFileByPath(tasksPath);
+    if (existing instanceof TFile) return existing;
+
+    const slash = tasksPath.lastIndexOf('/');
+    if (slash > 0) await this.ensureFolderExists(tasksPath.slice(0, slash));
+    return await this.app.vault.create(tasksPath, buildEmptyTasksMarkdown(localDate()));
+  }
+
+  async openTasksFile(): Promise<void> {
+    const file = await this.ensureTasksFile();
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.openFile(file);
+  }
+
+  async addTaskItem(text: string, section: 'today' | 'next' = 'next', dueDate = ''): Promise<void> {
+    const clean = text.trim();
+    if (!clean) return;
+    const file = await this.ensureTasksFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      addTaskToMarkdown(content, clean, section, dueDate, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async toggleTaskItem(lineIndex: number): Promise<void> {
+    const file = await this.ensureTasksFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => toggleTaskInMarkdown(content, lineIndex, localDate()));
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async moveTaskItemSection(lineIndex: number, targetSection: 'today' | 'next'): Promise<void> {
+    const file = await this.ensureTasksFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      moveTaskSectionInMarkdown(content, lineIndex, targetSection, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async removeTaskItem(lineIndex: number): Promise<void> {
+    const file = await this.ensureTasksFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      removeTaskLineFromMarkdown(content, lineIndex, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async renameTaskItem(lineIndex: number, newText: string): Promise<void> {
+    const clean = newText.trim();
+    if (!clean) return;
+    const file = await this.ensureTasksFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      renameTaskLineInMarkdown(content, lineIndex, clean, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async togglePlanMilestone(filePath: string, lineIndex: number): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      toggleMilestoneInMarkdown(content, lineIndex, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async togglePlanMilestoneFocus(filePath: string, lineIndex: number): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      toggleMilestoneFocusInMarkdown(content, lineIndex, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async addPlanMilestone(filePath: string, text: string): Promise<void> {
+    const clean = text.trim();
+    if (!clean) return;
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => addMilestoneToMarkdown(content, clean, localDate()));
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async addPlanSubtask(filePath: string, parentLineIndex: number, text: string): Promise<void> {
+    const clean = text.trim();
+    if (!clean) return;
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      addSubtaskToMarkdown(content, parentLineIndex, clean, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async removePlanMilestone(filePath: string, lineIndex: number): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => removeTaskLineFromMarkdown(content, lineIndex, localDate()));
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async renamePlanMilestone(filePath: string, lineIndex: number, newText: string): Promise<void> {
+    const clean = newText.trim();
+    if (!clean) return;
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      renameTaskLineInMarkdown(content, lineIndex, clean, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async updatePlanMeta(
+    filePath: string,
+    patch: { status?: PlanStatus; horizon?: PlanHorizon; target_date?: string },
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      if (patch.status !== undefined) fm.status = patch.status;
+      if (patch.horizon !== undefined) fm.horizon = patch.horizon;
+      if (patch.target_date !== undefined) fm.target_date = patch.target_date;
+      fm.updated = localDate();
+    });
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async createPlanNote(input: NewPlanInput): Promise<void> {
+    const cleanTitle = sanitizeTitle(input.title);
+    if (!cleanTitle) {
+      new Notice('规划名称不能为空或只含非法字符');
+      return;
+    }
+
+    const plansDir = normalizeFolder(this.settings.plansFolder) || 'Assets/Plans';
+    await this.ensureFolderExists(plansDir);
+
+    let tplContent: string | null = null;
+    const tplFile = this.app.vault.getAbstractFileByPath(this.settings.planTemplatePath);
+    if (tplFile instanceof TFile) {
+      tplContent = await this.app.vault.read(tplFile);
+    }
+
+    const horizon: PlanHorizon = input.horizon || 'quarter';
+    const content = renderPlanTemplate(
+      tplContent,
+      horizon,
+      input.targetDate || '',
+      localDate(),
+      input.goal || '',
+      input.milestones || [],
+    );
+    const targetPath = resolveTargetPath(
+      plansDir,
+      `${cleanTitle}.md`,
+      (candidate) => !!this.app.vault.getAbstractFileByPath(candidate),
+    );
+    this.markSelfWrite(targetPath);
+    const created = await this.app.vault.create(targetPath, content);
+    this.markSelfWrite(created.path);
+    new Notice(`已创建规划：${created.basename}`);
+    await this.refreshHomeViewsNow();
+  }
+
+  openPluginSettings(): void {
+    const setting = (this.app as unknown as { setting?: { open(): void; openTabById(id: string): void } }).setting;
+    if (!setting) return;
+    setting.open();
+    setting.openTabById(this.manifest.id);
+  }
+
+  async activateHomeView(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_WEAVE_HOME);
+    if (existing.length > 0) {
+      this.app.workspace.setActiveLeaf(existing[0], { focus: true });
+      if (existing[0].view instanceof WeaveHomeView) {
+        await existing[0].view.refresh();
+      }
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.setViewState({ type: VIEW_TYPE_WEAVE_HOME, active: true });
+    this.app.workspace.setActiveLeaf(leaf, { focus: true });
+  }
+
+  async openMarkdownHome(): Promise<void> {
+    const home = this.app.vault.getAbstractFileByPath(this.settings.homePath);
+    if (!(home instanceof TFile)) {
+      new Notice(`找不到主页文件：${this.settings.homePath}`);
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.openFile(home);
+  }
+
+  private refreshHomeViews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WEAVE_HOME)) {
+      if (leaf.view instanceof WeaveHomeView) {
+        void leaf.view.refresh();
+      }
+    }
+  }
+
+  private async refreshHomeViewsNow(): Promise<void> {
+    const tasks: Promise<void>[] = [];
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WEAVE_HOME)) {
+      if (leaf.view instanceof WeaveHomeView) {
+        tasks.push(leaf.view.refresh());
+      }
+    }
+    await Promise.all(tasks);
+  }
+
+  private refreshAllBanners(): void {
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (!(leaf.view instanceof MarkdownView)) return;
+      if (!this.settings.showBanner) {
+        removeBanner(leaf.view);
+        return;
+      }
+      const file = leaf.view.file;
+      const ctx = this.getNoteContext(file);
+      renderBanner(leaf.view, file, ctx, (f, act, v) => this.performAction(f, act, v));
+    });
+  }
+}

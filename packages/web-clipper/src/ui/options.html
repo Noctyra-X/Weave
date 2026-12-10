@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <title>Weave 剪藏 · 设置</title>
+  <link rel="stylesheet" href="common.css">
+  <style>
+    body { background: var(--surface); font-size: 14px; }
+    .wrap { max-width: 560px; margin: 40px auto; padding: 0 20px; }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
+    .brand img { width: 32px; height: 32px; }
+    .brand h1 { margin: 0; font-size: 18px; }
+
+    .card { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
+    .card h2 { margin: 0 0 14px; font-size: 13px; font-weight: 600; color: var(--muted); }
+
+    .field + .field { margin-top: 12px; }
+    .field label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 500; }
+    .with-btn { display: flex; gap: 8px; }
+    .with-btn input { flex: 1; }
+
+    .test-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+    .test-row .banner { flex: 1; }
+
+    details { margin-top: 14px; font-size: 13px; }
+    summary { cursor: pointer; color: var(--muted); }
+    summary:hover { color: var(--fg); }
+    details ol { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+    details li { margin: 4px 0; }
+    code { padding: 1px 5px; border-radius: 4px; background: var(--surface); font: 12px ui-monospace, Consolas, monospace; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; }
+    .grid label { display: block; margin-bottom: 5px; font-size: 12px; color: var(--muted); }
+    .toggles { display: flex; gap: 24px; margin-top: 16px; }
+
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .saved { position: fixed; right: 20px; bottom: 20px; padding: 6px 12px; border-radius: 8px; background: var(--fg); color: var(--bg);
+             font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+    .saved.show { opacity: .9; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <img src="icons/128.png" alt="">
+      <h1>Weave 剪藏</h1>
+    </div>
+
+    <section class="card">
+      <h2>连接 Obsidian</h2>
+      <div class="field">
+        <label for="apiUrl">接口地址</label>
+        <input id="apiUrl" type="url" placeholder="http://127.0.0.1:27123">
+      </div>
+      <div class="field">
+        <label for="apiKey">API Key</label>
+        <div class="with-btn">
+          <input id="apiKey" type="password" placeholder="粘贴 Local REST API 的 API Key">
+          <button class="icon" id="toggle-key" title="显示 / 隐藏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="test-row">
+        <button class="primary" id="test">测试连接</button>
+        <div class="banner" id="status" hidden></div>
+      </div>
+      <details>
+        <summary>怎么获取？</summary>
+        <ol>
+          <li>Obsidian 安装并启用社区插件 <b>Local REST API</b></li>
+          <li>在插件设置里打开 <b>Enable Non-encrypted (HTTP) Server</b>，接口地址填 <code>http://127.0.0.1:27123</code></li>
+          <li>复制插件设置里的 API Key，粘贴到上面</li>
+        </ol>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>保存到</h2>
+      <div class="grid">
+        <div><label for="inboxFolder">笔记</label><input id="inboxFolder" type="text"></div>
+        <div><label for="attachmentsFolder">图片</label><input id="attachmentsFolder" type="text"></div>
+        <div><label for="clipsFolder">原档</label><input id="clipsFolder" type="text"></div>
+      </div>
+      <div class="toggles">
+        <label class="switch"><input type="checkbox" id="downloadImages"> 下载图片</label>
+        <label class="switch"><input type="checkbox" id="saveOriginal"> 保存原档</label>
+      </div>
+    </section>
+
+    <section class="card row">
+      <span>快捷键 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></span>
+      <button id="shortcuts">修改</button>
+    </section>
+  </div>
+  <div class="saved" id="saved">已保存</div>
+
+  <script src="options.js"></script>
+</body>
+</html>

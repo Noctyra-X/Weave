@@ -1,0 +1,29 @@
+{
+  "name": "weave-rss",
+  "version": "0.1.0",
+  "private": true,
+  "description": "对接 RSS Dashboard：读取未读订阅、AI 按题材筛选、全文本地化并写入 Weave Vault Inbox",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/run.mjs",
+    "candidates": "node dist/cli.mjs candidates",
+    "import": "node dist/cli.mjs import",
+    "auto": "node dist/cli.mjs auto"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "fast-xml-parser": "^5.0.0",
+    "jsdom": "^26.0.0",
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22.0.0",
+    "@types/turndown": "^5.0.5",
+    "esbuild": "^0.28.0",
+    "typescript": "^5.8.0"
+  }
+}

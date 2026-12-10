@@ -1,0 +1,2212 @@
+import { ItemView, Notice, TFile, WorkspaceLeaf, setIcon } from 'obsidian';
+import {
+  buildActivityCounts,
+  buildCalendarMonth,
+  buildHeatmapWeeks,
+  buildHomeModel,
+  filterFiledItems,
+  getRecentItems,
+  isInFolder,
+  localDate,
+  parsePlanNote,
+  parseTasksMarkdown,
+  pickFirstImageEmbed,
+  searchHomeItems,
+  type CategoryRule,
+  type HomeItem,
+  type HomeModel,
+  type HomeWidgetsConfig,
+  type PlanHorizon,
+  type PlanItem,
+  type PlanMilestone,
+  type PlanStatus,
+  type TaskItem,
+  type TasksModel,
+  type WeaveAction,
+} from './core';
+import type WeavePlugin from './main';
+
+export const VIEW_TYPE_WEAVE_HOME = 'weave-home-view';
+
+type HomeTab = 'overview' | 'plans' | 'inbox' | 'workbench' | 'ready' | 'notes';
+type InboxSubFilter = 'all' | 'learn' | 'skip' | 'triage';
+type PlanFilter = 'active' | 'paused' | 'done' | 'all';
+type ViewLayout = 'cards' | 'list';
+
+const HORIZON_LABELS: Record<PlanHorizon, string> = {
+  quarter: '季度',
+  year: '年度',
+  long: '长期',
+};
+
+const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
+  active: '进行中',
+  paused: '暂停',
+  done: '已完成',
+};
+
+const WEEKDAYS_SHORT = ['一', '二', '三', '四', '五', '六', '日'];
+const WEEKDAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+const ORIGIN_META: Record<string, { label: string; icon: string; tone: string }> = {
+  clip: { label: '剪藏', icon: 'globe', tone: 'blue' },
+  rss: { label: 'RSS', icon: 'rss', tone: 'orange' },
+  video: { label: '视频', icon: 'play-circle', tone: 'pink' },
+  pdf: { label: 'PDF', icon: 'file-text', tone: 'red' },
+  human: { label: '手写', icon: 'pen-line', tone: 'purple' },
+  agent: { label: 'Agent', icon: 'sparkles', tone: 'teal' },
+};
+
+const CATEGORY_META: Record<string, { icon: string; tone: string }> = {
+  ai: { icon: 'sparkles', tone: 'purple' },
+  dev: { icon: 'code-2', tone: 'blue' },
+  photography: { icon: 'camera', tone: 'orange' },
+  projects: { icon: 'folder-kanban', tone: 'green' },
+  tools: { icon: 'wrench', tone: 'teal' },
+  life: { icon: 'coffee', tone: 'pink' },
+  game: { icon: 'gamepad-2', tone: 'red' },
+};
+
+const WIDGET_DEFS: Array<{ key: keyof HomeWidgetsConfig; label: string; icon: string }> = [
+  { key: 'clockCalendar', label: '时钟与日历', icon: 'calendar' },
+  { key: 'heatmap', label: '活跃热力图', icon: 'flame' },
+  { key: 'tasks', label: '待办清单', icon: 'check-square' },
+  { key: 'plans', label: '长期规划', icon: 'target' },
+  { key: 'workbench', label: '正在学习', icon: 'book-open' },
+  { key: 'inbox', label: '待决定收件箱', icon: 'inbox' },
+  { key: 'commands', label: 'AI 快捷指令', icon: 'terminal' },
+  { key: 'categories', label: '知识库分类', icon: 'folder-tree' },
+  { key: 'recent', label: '最近动态', icon: 'clock' },
+];
+
+function getOriginMeta(origin: string): { label: string; icon: string; tone: string } {
+  return ORIGIN_META[origin.toLowerCase()] || { label: origin || '笔记', icon: 'file-text', tone: 'neutral' };
+}
+
+function getCategoryMeta(category: string): { icon: string; tone: string } {
+  return CATEGORY_META[category.toLowerCase()] || { icon: 'folder', tone: 'neutral' };
+}
+
+function formatTagShort(tag: string): string {
+  return tag.startsWith('topic/') ? tag.slice(6) : tag;
+}
+
+function formatRelativeDate(item: HomeItem, now: Date = new Date()): string {
+  if (item.mtime > 0) {
+    const diffDays = Math.floor((now.getTime() - item.mtime) / 86_400_000);
+    if (diffDays <= 0) return '今天';
+    if (diffDays === 1) return '昨天';
+    if (diffDays < 7) return `${diffDays} 天前`;
+  }
+  const d = item.filed || item.updated || item.created;
+  if (d && d.length >= 10) return d.slice(5);
+  return d || '';
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function iconEl(parent: HTMLElement, name: string, cls = 'weave-ico'): HTMLElement {
+  const span = parent.createSpan({ cls });
+  setIcon(span, name);
+  return span;
+}
+
+export class WeaveHomeView extends ItemView {
+  private readonly plugin: WeavePlugin;
+  private activeTab: HomeTab = 'overview';
+  private overviewInboxFilter: 'all' | 'learn' = 'all';
+  private inboxFilter: InboxSubFilter = 'all';
+  private notesFilter = 'ALL';
+  private globalQuery = '';
+  private inboxLayout: ViewLayout = 'list';
+  private workbenchLayout: ViewLayout = 'cards';
+  private notesLayout: ViewLayout = 'cards';
+  private planFilter: PlanFilter = 'active';
+  private newTaskDueDate = '';
+  private activeSubtaskParent: { planPath: string; parentLineIndex: number } | null = null;
+  private pendingFocusKey: string | null = null;
+  private collapsedMilestones = new Set<string>();
+  private showCustomizer = false;
+  private calYear = new Date().getFullYear();
+  private calMonth = new Date().getMonth();
+
+  private notesCategories: string[] = [];
+  private categoryRules: CategoryRule[] = [];
+  private currentModel: HomeModel = { inbox: [], workbench: [], ready: [], filed: [], triageCount: 0 };
+  private tasksModel: TasksModel = { today: [], next: [], done: [] };
+  private plansList: PlanItem[] = [];
+  private dueCountsByDate: Record<string, number> = {};
+  private activityCounts: Record<string, number> = {};
+  private renderToken = 0;
+
+  private navEl: HTMLElement | null = null;
+  private customizerEl: HTMLElement | null = null;
+  private bodyEl: HTMLElement | null = null;
+  private searchInputEl: HTMLInputElement | null = null;
+  private searchClearEl: HTMLButtonElement | null = null;
+  private clockTimeEl: HTMLElement | null = null;
+  private clockSecEl: HTMLElement | null = null;
+  private clockDateEl: HTMLElement | null = null;
+
+  constructor(leaf: WorkspaceLeaf, plugin: WeavePlugin) {
+    super(leaf);
+    this.plugin = plugin;
+  }
+
+  getViewType(): string {
+    return VIEW_TYPE_WEAVE_HOME;
+  }
+
+  getDisplayText(): string {
+    return 'Weave 工作台';
+  }
+
+  getIcon(): string {
+    return 'home';
+  }
+
+  async onOpen(): Promise<void> {
+    this.buildShell();
+    this.registerInterval(
+      window.setInterval(() => {
+        this.updateClockDisplay();
+      }, 1000),
+    );
+    await this.refresh();
+  }
+
+  async onClose(): Promise<void> {
+    this.contentEl.empty();
+    this.navEl = null;
+    this.customizerEl = null;
+    this.bodyEl = null;
+    this.searchInputEl = null;
+    this.searchClearEl = null;
+    this.clockTimeEl = null;
+    this.clockSecEl = null;
+    this.clockDateEl = null;
+  }
+
+  async refresh(): Promise<void> {
+    const token = ++this.renderToken;
+    const shared = await this.plugin.loadSharedConfig();
+    if (token !== this.renderToken) return;
+
+    this.notesCategories = shared.notes_categories;
+    this.categoryRules = shared.category_rules;
+
+    const files = this.app.vault.getMarkdownFiles();
+    const records = files.map((f) => {
+      const cache = this.app.metadataCache.getFileCache(f);
+      const fm = cache?.frontmatter;
+      const cover = this.resolveCoverUrl(f, fm, cache?.embeds);
+      return {
+        path: f.path,
+        basename: f.basename,
+        mtime: f.stat.mtime,
+        ctime: f.stat.ctime,
+        cover,
+        fm,
+      };
+    });
+    this.currentModel = buildHomeModel(records, this.plugin.settings);
+    this.activityCounts = buildActivityCounts(records, this.plugin.settings);
+
+    // 读取 Plans/Tasks.md 与 Plans/*.md 长期规划
+    const tasksPath = this.plugin.settings.tasksFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Tasks.md';
+    const tasksFile = this.app.vault.getAbstractFileByPath(tasksPath);
+    if (tasksFile instanceof TFile) {
+      const md = await this.app.vault.read(tasksFile);
+      if (token !== this.renderToken) return;
+      this.tasksModel = parseTasksMarkdown(md);
+    } else {
+      this.tasksModel = { today: [], next: [], done: [] };
+    }
+
+    const dueMap: Record<string, number> = {};
+    for (const t of [...this.tasksModel.today, ...this.tasksModel.next]) {
+      if (t.dueDate) dueMap[t.dueDate] = (dueMap[t.dueDate] || 0) + 1;
+    }
+    this.dueCountsByDate = dueMap;
+
+    const plansFolder = this.plugin.settings.plansFolder;
+    const planFiles = files.filter((f) => isInFolder(f.path, plansFolder) && f.path !== tasksPath);
+    const loadedPlans: PlanItem[] = [];
+    for (const pf of planFiles) {
+      const cache = this.app.metadataCache.getFileCache(pf);
+      const md = await this.app.vault.read(pf);
+      if (token !== this.renderToken) return;
+      loadedPlans.push(parsePlanNote(pf.path, pf.basename, cache?.frontmatter, md, pf.stat.mtime));
+    }
+    const statusOrder: Record<PlanStatus, number> = { active: 0, paused: 1, done: 2 };
+    loadedPlans.sort((a, b) => statusOrder[a.status] - statusOrder[b.status] || b.mtime - a.mtime);
+    this.plansList = loadedPlans;
+
+    if (
+      this.notesFilter !== 'ALL' &&
+      this.notesFilter !== 'HUMAN' &&
+      !this.notesCategories.includes(this.notesFilter)
+    ) {
+      this.notesFilter = 'ALL';
+    }
+
+    if (!this.bodyEl) this.buildShell();
+    this.renderDynamic();
+  }
+
+  private resolveCoverUrl(
+    file: TFile,
+    fm: Record<string, unknown> | undefined,
+    embeds: Array<{ link?: string }> | undefined,
+  ): string {
+    const fmCover = typeof fm?.cover === 'string'
+      ? fm.cover.trim()
+      : typeof fm?.banner === 'string'
+        ? fm.banner.trim()
+        : '';
+    let link = fmCover.replace(/^\[\[|\]\]$/g, '').split('|')[0].trim();
+    if (link && /^https?:\/\//i.test(link)) return link;
+    if (!link) link = pickFirstImageEmbed(embeds);
+    if (!link) return '';
+
+    const target = this.app.metadataCache.getFirstLinkpathDest(link, file.path);
+    if (target instanceof TFile) {
+      return this.app.vault.getResourcePath(target);
+    }
+    return '';
+  }
+
+  /** 极简单行顶栏外壳（零废话文案，不丢搜索焦点） */
+  private buildShell(): void {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass('weave-home');
+
+    const wrap = root.createDiv({ cls: 'weave-home-wrap' });
+
+    // 单行顶栏：左分段导航 · 右搜索 + 精简动作
+    const topBar = wrap.createDiv({ cls: 'weave-topbar' });
+    this.navEl = topBar.createDiv({ cls: 'weave-nav-slot' });
+
+    const rightBox = topBar.createDiv({ cls: 'weave-topbar-right' });
+
+    const searchBox = rightBox.createDiv({ cls: 'weave-global-search' });
+    iconEl(searchBox, 'search', 'weave-search-ico');
+    const searchInput = searchBox.createEl('input', {
+      type: 'text',
+      cls: 'weave-global-search-input',
+      value: this.globalQuery,
+      attr: { placeholder: '搜索…' },
+    });
+    const clearBtn = searchBox.createEl('button', {
+      type: 'button',
+      cls: 'weave-search-clear',
+      attr: { 'aria-label': '清空搜索' },
+    });
+    setIcon(clearBtn, 'x');
+    clearBtn.style.display = this.globalQuery ? 'inline-flex' : 'none';
+
+    searchInput.addEventListener('input', () => {
+      this.globalQuery = searchInput.value;
+      clearBtn.style.display = this.globalQuery ? 'inline-flex' : 'none';
+      this.renderBody();
+    });
+    clearBtn.addEventListener('click', () => {
+      this.globalQuery = '';
+      searchInput.value = '';
+      clearBtn.style.display = 'none';
+      searchInput.focus();
+      this.renderBody();
+    });
+    this.searchInputEl = searchInput;
+    this.searchClearEl = clearBtn;
+
+    const actions = rightBox.createDiv({ cls: 'weave-topbar-actions' });
+    const newBtn = actions.createEl('button', {
+      type: 'button',
+      cls: 'weave-cta-btn',
+      attr: { title: '新建手写笔记（Workbench）' },
+    });
+    iconEl(newBtn, 'plus', 'weave-btn-ico');
+    newBtn.createSpan({ text: '新建' });
+    newBtn.addEventListener('click', () => this.plugin.openNewNoteModal());
+
+    this.createIconAction(actions, 'sliders-horizontal', '自定义主页模块', () => {
+      this.showCustomizer = !this.showCustomizer;
+      this.renderCustomizer();
+    });
+    this.createIconAction(actions, 'settings', 'Weave 设置', () => {
+      this.plugin.openPluginSettings();
+    });
+
+    // 自定义小组件折叠条
+    this.customizerEl = wrap.createDiv({ cls: 'weave-customizer-slot' });
+
+    // 主内容区
+    this.bodyEl = wrap.createDiv({ cls: 'weave-home-body' });
+  }
+
+  private createIconAction(parent: HTMLElement, iconName: string, title: string, onClick: () => void): void {
+    const btn = parent.createEl('button', {
+      type: 'button',
+      cls: 'weave-square-btn',
+      attr: { title, 'aria-label': title },
+    });
+    setIcon(btn, iconName);
+    btn.addEventListener('click', onClick);
+  }
+
+  private renderDynamic(): void {
+    this.renderNav();
+    this.renderCustomizer();
+    this.renderBody();
+  }
+
+  private renderNav(): void {
+    if (!this.navEl) return;
+    this.navEl.empty();
+    const m = this.currentModel;
+
+    const openTaskCount =
+      this.tasksModel.today.length + this.getFocusedPlanMilestones().length + this.tasksModel.next.length;
+    const segGroup = this.navEl.createDiv({ cls: 'weave-seg-group' });
+    const tabs: Array<{ id: HomeTab; label: string; icon: string; count?: number; accent?: boolean }> = [
+      { id: 'overview', label: '总览', icon: 'layout-grid' },
+      { id: 'plans', label: '规划', icon: 'target', count: openTaskCount },
+      { id: 'inbox', label: '收件箱', icon: 'inbox', count: m.inbox.length },
+      { id: 'workbench', label: '工作台', icon: 'book-open', count: m.workbench.length },
+      { id: 'ready', label: '待入库', icon: 'rocket', count: m.ready.length, accent: m.ready.length > 0 },
+      { id: 'notes', label: '知识库', icon: 'library', count: m.filed.length },
+    ];
+
+    for (const t of tabs) {
+      const btn = segGroup.createEl('button', {
+        type: 'button',
+        cls: `weave-seg-btn${this.activeTab === t.id ? ' is-active' : ''}`,
+      });
+      iconEl(btn, t.icon, 'weave-seg-ico');
+      btn.createSpan({ text: t.label });
+      if (typeof t.count === 'number' && t.count > 0) {
+        btn.createSpan({
+          text: String(t.count),
+          cls: `weave-seg-badge${t.accent ? ' is-accent' : ''}`,
+        });
+      }
+      btn.addEventListener('click', () => {
+        if (this.activeTab === t.id) return;
+        this.activeTab = t.id;
+        this.renderNav();
+        this.renderBody();
+      });
+    }
+  }
+
+  private renderCustomizer(): void {
+    if (!this.customizerEl) return;
+    this.customizerEl.empty();
+    if (!this.showCustomizer) return;
+
+    const bar = this.customizerEl.createDiv({ cls: 'weave-customizer' });
+    bar.createSpan({ text: '主页模块', cls: 'weave-customizer-title' });
+
+    const pills = bar.createDiv({ cls: 'weave-customizer-pills' });
+    const widgets = this.plugin.settings.homeWidgets;
+
+    for (const def of WIDGET_DEFS) {
+      const active = widgets[def.key];
+      const chip = pills.createEl('button', {
+        type: 'button',
+        cls: `weave-toggle-chip${active ? ' is-active' : ''}`,
+      });
+      iconEl(chip, def.icon, 'weave-toggle-ico');
+      chip.createSpan({ text: def.label });
+      chip.addEventListener('click', () => {
+        this.plugin.settings.homeWidgets[def.key] = !this.plugin.settings.homeWidgets[def.key];
+        void this.plugin.saveSettings();
+      });
+    }
+
+    const closeBtn = bar.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      text: '完成',
+    });
+    closeBtn.addEventListener('click', () => {
+      this.showCustomizer = false;
+      this.renderCustomizer();
+    });
+  }
+
+  private renderBody(): void {
+    if (!this.bodyEl) return;
+
+    // 保留滚动位置与正在输入的草稿/焦点，避免刷新跳动或吞字
+    const savedScroll = this.contentEl.scrollTop;
+    let activeInputSnapshot: {
+      key: string;
+      value: string;
+      start: number | null;
+      end: number | null;
+    } | null = null;
+    const activeEl = document.activeElement;
+    if (
+      activeEl instanceof HTMLInputElement &&
+      this.bodyEl.contains(activeEl) &&
+      activeEl.dataset.weaveFocusKey
+    ) {
+      activeInputSnapshot = {
+        key: activeEl.dataset.weaveFocusKey,
+        value: activeEl.value,
+        start: activeEl.selectionStart,
+        end: activeEl.selectionEnd,
+      };
+    }
+
+    this.bodyEl.empty();
+    this.clockTimeEl = null;
+    this.clockSecEl = null;
+    this.clockDateEl = null;
+
+    const q = this.globalQuery.trim();
+    if (q && this.activeTab === 'overview') {
+      this.renderGlobalSearchResults(this.bodyEl, q);
+    } else if (this.activeTab === 'overview') {
+      this.renderOverviewBento(this.bodyEl);
+    } else if (this.activeTab === 'plans') {
+      this.renderPlansTab(this.bodyEl);
+    } else if (this.activeTab === 'inbox') {
+      this.renderInboxPanel(this.bodyEl);
+    } else if (this.activeTab === 'workbench') {
+      this.renderWorkbenchPanel(this.bodyEl);
+    } else if (this.activeTab === 'ready') {
+      this.renderReadyPanel(this.bodyEl);
+    } else {
+      this.renderNotesPanel(this.bodyEl);
+    }
+
+    this.contentEl.scrollTop = savedScroll;
+
+    const targetFocusKey = this.pendingFocusKey;
+    this.pendingFocusKey = null;
+    if (targetFocusKey) {
+      const nextInput = this.findInputByFocusKey(targetFocusKey);
+      if (nextInput) nextInput.focus({ preventScroll: true });
+    } else if (activeInputSnapshot) {
+      const sameInput = this.findInputByFocusKey(activeInputSnapshot.key);
+      if (sameInput) {
+        sameInput.value = activeInputSnapshot.value;
+        sameInput.focus({ preventScroll: true });
+        if (activeInputSnapshot.start !== null && activeInputSnapshot.end !== null) {
+          sameInput.setSelectionRange(activeInputSnapshot.start, activeInputSnapshot.end);
+        }
+      }
+    }
+  }
+
+  private findInputByFocusKey(key: string): HTMLInputElement | null {
+    if (!this.bodyEl) return null;
+    const inputs = this.bodyEl.querySelectorAll<HTMLInputElement>('input[data-weave-focus-key]');
+    for (let i = 0; i < inputs.length; i++) {
+      if (inputs[i].dataset.weaveFocusKey === key) return inputs[i];
+    }
+    return null;
+  }
+
+  private switchTab(tab: HomeTab, opts?: { notesFilter?: string }): void {
+    this.activeTab = tab;
+    if (opts?.notesFilter) this.notesFilter = opts.notesFilter;
+    this.renderNav();
+    this.renderBody();
+  }
+
+  // ══════════════════════════════════════════════════
+  // 1. 总览 Bento（极简 · 可自定义 · 时钟/日历/热力图）
+  // ══════════════════════════════════════════════════
+  private renderOverviewBento(el: HTMLElement): void {
+    const w = this.plugin.settings.homeWidgets;
+
+    // 1.1 顶部小组件行：时钟日历 + 活跃热力图
+    if (w.clockCalendar || w.heatmap) {
+      const widgetRow = el.createDiv({
+        cls: `weave-widget-row${w.clockCalendar && w.heatmap ? '' : ' is-single'}`,
+      });
+      if (w.clockCalendar) this.renderClockCalendarCard(widgetRow);
+      if (w.heatmap) this.renderHeatmapCard(widgetRow);
+    }
+
+    // 1.2 主内容非对称 Bento 网格（按勾选动态排布）
+    const hasMain = w.workbench || w.inbox;
+    const hasSide = w.tasks || w.plans || w.commands || w.categories || w.recent;
+
+    if (hasMain || hasSide) {
+      const bento = el.createDiv({
+        cls: `weave-bento-grid${hasMain && hasSide ? '' : ' is-single'}`,
+      });
+      if (hasMain) {
+        const mainCol = bento.createDiv({ cls: 'weave-bento-main' });
+        if (w.workbench) this.renderBentoWorkbenchCard(mainCol);
+        if (w.inbox) this.renderBentoInboxCard(mainCol);
+      }
+      if (hasSide) {
+        const sideCol = bento.createDiv({ cls: 'weave-bento-side' });
+        if (w.tasks) this.renderBentoTasksCard(sideCol);
+        if (w.plans) this.renderBentoPlansCard(sideCol);
+        if (w.commands) this.renderBentoCommandsCard(sideCol);
+        if (w.categories) this.renderBentoCategoriesCard(sideCol);
+        if (w.recent) this.renderBentoRecentCard(sideCol);
+      }
+    }
+
+    if (!w.clockCalendar && !w.heatmap && !hasMain && !hasSide) {
+      this.renderEmptyState(el, 'sliders-horizontal', '当前未开启任何主页模块，点击右上角滑块图标可勾选显示。');
+    }
+  }
+
+  /** 时钟 + 迷你月历卡片 */
+  private renderClockCalendarCard(parent: HTMLElement): void {
+    const card = parent.createDiv({ cls: 'weave-bento-card weave-clock-cal-card' });
+
+    // 左：极简数字时钟
+    const clockSide = card.createDiv({ cls: 'weave-clock-side' });
+    const timeLine = clockSide.createDiv({ cls: 'weave-clock-time-line' });
+    this.clockTimeEl = timeLine.createSpan({ cls: 'weave-clock-hm' });
+    this.clockSecEl = timeLine.createSpan({ cls: 'weave-clock-sec' });
+    this.clockDateEl = clockSide.createDiv({ cls: 'weave-clock-date' });
+    this.updateClockDisplay();
+
+    // 右：紧凑迷你月历
+    const calSide = card.createDiv({ cls: 'weave-cal-side' });
+    const calHead = calSide.createDiv({ cls: 'weave-cal-head' });
+
+    const monthBtn = calHead.createEl('button', {
+      type: 'button',
+      text: `${this.calYear}年${this.calMonth + 1}月`,
+      cls: 'weave-cal-month-btn',
+      attr: { title: '回到本月' },
+    });
+    monthBtn.addEventListener('click', () => {
+      const now = new Date();
+      this.calYear = now.getFullYear();
+      this.calMonth = now.getMonth();
+      this.renderBody();
+    });
+
+    const navBtns = calHead.createDiv({ cls: 'weave-cal-nav' });
+    const prevBtn = navBtns.createEl('button', { type: 'button', cls: 'weave-cal-arrow', attr: { 'aria-label': '上月' } });
+    setIcon(prevBtn, 'chevron-left');
+    prevBtn.addEventListener('click', () => {
+      this.calMonth -= 1;
+      if (this.calMonth < 0) {
+        this.calMonth = 11;
+        this.calYear -= 1;
+      }
+      this.renderBody();
+    });
+
+    const nextBtn = navBtns.createEl('button', { type: 'button', cls: 'weave-cal-arrow', attr: { 'aria-label': '下月' } });
+    setIcon(nextBtn, 'chevron-right');
+    nextBtn.addEventListener('click', () => {
+      this.calMonth += 1;
+      if (this.calMonth > 11) {
+        this.calMonth = 0;
+        this.calYear += 1;
+      }
+      this.renderBody();
+    });
+
+    const grid = calSide.createDiv({ cls: 'weave-cal-grid' });
+    for (const wd of WEEKDAYS_SHORT) {
+      grid.createDiv({ text: wd, cls: 'weave-cal-wd' });
+    }
+    const cells = buildCalendarMonth(this.calYear, this.calMonth, this.activityCounts);
+    for (const c of cells) {
+      const dueCnt = this.dueCountsByDate[c.date] || 0;
+      const tipParts = [c.date];
+      if (c.count > 0) tipParts.push(`${c.count} 篇笔记`);
+      if (dueCnt > 0) tipParts.push(`${dueCnt} 项到期`);
+      const cell = grid.createDiv({
+        cls: `weave-cal-day${c.inMonth ? '' : ' is-out'}${c.isToday ? ' is-today' : ''}${c.count > 0 ? ' has-activity' : ''}${dueCnt > 0 ? ' has-due' : ''}`,
+        attr: { title: tipParts.join(' · ') },
+      });
+      cell.createSpan({ text: String(c.day) });
+      if (c.count > 0 || dueCnt > 0) {
+        cell.createSpan({ cls: `weave-cal-dot${dueCnt > 0 ? ' is-due' : ''}` });
+      }
+    }
+  }
+
+  private updateClockDisplay(): void {
+    if (!this.clockTimeEl || !this.clockSecEl || !this.clockDateEl) return;
+    const now = new Date();
+    this.clockTimeEl.setText(`${pad2(now.getHours())}:${pad2(now.getMinutes())}`);
+    this.clockSecEl.setText(pad2(now.getSeconds()));
+    this.clockDateEl.setText(`${now.getMonth() + 1}月${now.getDate()}日 · ${WEEKDAYS_ZH[now.getDay()]}`);
+  }
+
+  /** 近 16 周笔记活跃热力图 */
+  private renderHeatmapCard(parent: HTMLElement): void {
+    const hm = buildHeatmapWeeks(this.activityCounts, 16);
+    const card = parent.createDiv({ cls: 'weave-bento-card weave-heatmap-card' });
+
+    const head = card.createDiv({ cls: 'weave-hm-head' });
+    head.createSpan({ text: '笔记活跃度', cls: 'weave-card-title' });
+    head.createSpan({
+      text: `${hm.activeDays} 天 · ${hm.totalCount} 次`,
+      cls: 'weave-hm-stat',
+    });
+
+    const body = card.createDiv({ cls: 'weave-hm-body' });
+
+    // 月份标签行（过滤间距过窄的重叠标签，避免末列裁切）
+    const monthRow = body.createDiv({ cls: 'weave-hm-months' });
+    const filteredLabels = new Map<number, string>();
+    let lastShownCol = -3;
+    for (const m of hm.monthLabels) {
+      if (m.col - lastShownCol < 2) continue;
+      filteredLabels.set(m.col, m.label);
+      lastShownCol = m.col;
+    }
+    for (let i = 0; i < hm.weeks.length; i++) {
+      const lbl = filteredLabels.get(i) || '';
+      const span = monthRow.createSpan({ text: lbl, cls: `weave-hm-month${i >= hm.weeks.length - 2 ? ' is-end' : ''}` });
+      if (!lbl) span.setAttr('aria-hidden', 'true');
+    }
+
+    // 16 列 × 7 行方块
+    const grid = body.createDiv({ cls: 'weave-hm-grid' });
+    for (const week of hm.weeks) {
+      const col = grid.createDiv({ cls: 'weave-hm-col' });
+      for (const cell of week) {
+        col.createDiv({
+          cls: `weave-hm-cell is-lv-${cell.level}${cell.isToday ? ' is-today' : ''}${cell.isFuture ? ' is-future' : ''}`,
+          attr: {
+            title: cell.isFuture ? '' : `${cell.date} · ${cell.count > 0 ? `${cell.count} 篇活动` : '无记录'}`,
+          },
+        });
+      }
+    }
+
+    // 底部图例
+    const foot = card.createDiv({ cls: 'weave-hm-foot' });
+    foot.createSpan({ text: '近 16 周', cls: 'weave-hm-range' });
+    const legend = foot.createDiv({ cls: 'weave-hm-legend' });
+    legend.createSpan({ text: '少' });
+    for (const lv of [0, 1, 2, 3, 4]) {
+      legend.createSpan({ cls: `weave-hm-cell is-lv-${lv} is-legend` });
+    }
+    legend.createSpan({ text: '多' });
+  }
+
+  private renderBentoWorkbenchCard(parent: HTMLElement): void {
+    const items = this.currentModel.workbench;
+    const card = parent.createDiv({ cls: 'weave-bento-card' });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'book-open', 'weave-card-ico is-tone-orange');
+    headLeft.createSpan({ text: '正在学习', cls: 'weave-card-title' });
+    if (items.length > 0) headLeft.createSpan({ text: String(items.length), cls: 'weave-card-count' });
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+    if (items.length > 0) {
+      const more = headRight.createEl('button', { type: 'button', cls: 'weave-link-btn' });
+      more.createSpan({ text: '全部' });
+      more.addEventListener('click', () => this.switchTab('workbench'));
+    }
+
+    if (!items.length) {
+      const empty = card.createDiv({ cls: 'weave-mini-empty' });
+      empty.createSpan({ text: '暂无进行中的笔记 · ' });
+      const newLink = empty.createEl('a', { text: '新建草稿', href: '#', cls: 'weave-inline-link' });
+      newLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.plugin.openNewNoteModal();
+      });
+      return;
+    }
+
+    const grid = card.createDiv({ cls: 'weave-wb-mini-grid' });
+    for (const item of items.slice(0, 4)) {
+      this.renderGalleryCard(grid, item, 'workbench', true);
+    }
+  }
+
+  private renderBentoInboxCard(parent: HTMLElement): void {
+    const all = this.currentModel.inbox;
+    const card = parent.createDiv({ cls: 'weave-bento-card' });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'inbox', 'weave-card-ico is-tone-blue');
+    headLeft.createSpan({ text: '收件箱', cls: 'weave-card-title' });
+    if (all.length > 0) headLeft.createSpan({ text: String(all.length), cls: 'weave-card-count' });
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+    const learnCount = all.filter((i) => i.aiRecommend === 'learn').length;
+    if (learnCount > 0) {
+      const miniSeg = headRight.createDiv({ cls: 'weave-mini-seg' });
+      const bAll = miniSeg.createEl('button', {
+        type: 'button',
+        text: '全部',
+        cls: `weave-mini-seg-btn${this.overviewInboxFilter === 'all' ? ' is-active' : ''}`,
+      });
+      const bLearn = miniSeg.createEl('button', {
+        type: 'button',
+        text: `推荐 ${learnCount}`,
+        cls: `weave-mini-seg-btn${this.overviewInboxFilter === 'learn' ? ' is-active' : ''}`,
+      });
+      bAll.addEventListener('click', () => {
+        this.overviewInboxFilter = 'all';
+        this.renderBody();
+      });
+      bLearn.addEventListener('click', () => {
+        this.overviewInboxFilter = 'learn';
+        this.renderBody();
+      });
+    }
+
+    const more = headRight.createEl('button', { type: 'button', cls: 'weave-link-btn' });
+    more.createSpan({ text: '全部' });
+    more.addEventListener('click', () => this.switchTab('inbox'));
+
+    const filtered = this.overviewInboxFilter === 'learn'
+      ? all.filter((i) => i.aiRecommend === 'learn')
+      : all;
+
+    if (!filtered.length) {
+      this.renderEmptyState(card, 'sparkles', all.length ? '无推荐项' : '收件箱已清空');
+      return;
+    }
+
+    const stream = card.createDiv({ cls: 'weave-media-list' });
+    for (const item of filtered.slice(0, 6)) {
+      this.renderMediaRow(stream, item, 'inbox');
+    }
+
+    if (filtered.length > 6) {
+      const foot = card.createDiv({ cls: 'weave-card-foot' });
+      const showAll = foot.createEl('button', { type: 'button', cls: 'weave-link-btn' });
+      showAll.createSpan({ text: `查看全部 ${filtered.length} 篇` });
+      showAll.addEventListener('click', () => this.switchTab('inbox'));
+    }
+  }
+
+  /** 收集所有未完成规划中已加入「今日聚焦」（⭐）的子任务 */
+  private getFocusedPlanMilestones(): Array<{ plan: PlanItem; milestone: PlanMilestone }> {
+    const out: Array<{ plan: PlanItem; milestone: PlanMilestone }> = [];
+    for (const plan of this.plansList) {
+      if (plan.status === 'done') continue;
+      for (const ms of plan.milestones) {
+        if (!ms.done && ms.focused) out.push({ plan, milestone: ms });
+      }
+    }
+    return out;
+  }
+
+  /** 总览右侧：紧凑待办卡片（新建默认入清单，星标加入今日聚焦，联动规划子任务） */
+  private renderBentoTasksCard(parent: HTMLElement): void {
+    const focusedMs = this.getFocusedPlanMilestones();
+    const totalOpen = this.tasksModel.today.length + focusedMs.length + this.tasksModel.next.length;
+    const card = parent.createDiv({ cls: 'weave-bento-card' });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'check-square', 'weave-card-ico is-tone-blue');
+    headLeft.createSpan({ text: '待办', cls: 'weave-card-title' });
+    if (totalOpen > 0) headLeft.createSpan({ text: String(totalOpen), cls: 'weave-card-count' });
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+    const fileBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '打开 Tasks.md 手写编辑' },
+    });
+    iconEl(fileBtn, 'file-text', 'weave-link-ico');
+    fileBtn.addEventListener('click', () => void this.plugin.openTasksFile());
+
+    const more = headRight.createEl('button', { type: 'button', cls: 'weave-link-btn' });
+    more.createSpan({ text: '全部' });
+    more.addEventListener('click', () => this.switchTab('plans'));
+
+    // 极简回车秒加输入框（默认放入「近期清单」，点太阳图标再加入「今日聚焦」）
+    const addRow = card.createDiv({ cls: 'weave-task-quick-add' });
+    const addInput = addRow.createEl('input', {
+      type: 'text',
+      cls: 'weave-task-add-input',
+      attr: { placeholder: '+ 添加待办到清单，回车保存…', 'data-weave-focus-key': 'overview-task-add' },
+    });
+    addInput.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Enter' && !evt.isComposing) {
+        evt.preventDefault();
+        const val = addInput.value.trim();
+        if (!val) return;
+        addInput.value = '';
+        this.pendingFocusKey = 'overview-task-add';
+        void this.plugin.addTaskItem(val, 'next');
+      }
+    });
+
+    if (!totalOpen) {
+      card.createDiv({ text: '暂无待办，上方输入回车即可加入清单', cls: 'weave-mini-empty' });
+      return;
+    }
+
+    const list = card.createDiv({ cls: 'weave-task-list' });
+    let shown = 0;
+    const limit = 8;
+    for (const t of this.tasksModel.today) {
+      if (shown >= limit) break;
+      this.renderTaskRow(list, t);
+      shown++;
+    }
+    for (const fm of focusedMs) {
+      if (shown >= limit) break;
+      this.renderFocusedMilestoneRow(list, fm.plan, fm.milestone);
+      shown++;
+    }
+    for (const t of this.tasksModel.next) {
+      if (shown >= limit) break;
+      this.renderTaskRow(list, t);
+      shown++;
+    }
+  }
+
+  /** 总览右侧：长期规划进度卡片 */
+  private renderBentoPlansCard(parent: HTMLElement): void {
+    const activePlans = this.plansList.filter((p) => p.status === 'active');
+    const card = parent.createDiv({ cls: 'weave-bento-card' });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'target', 'weave-card-ico is-tone-purple');
+    headLeft.createSpan({ text: '长期规划', cls: 'weave-card-title' });
+    if (activePlans.length > 0) headLeft.createSpan({ text: String(activePlans.length), cls: 'weave-card-count' });
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+    const newBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '新建长期规划' },
+    });
+    iconEl(newBtn, 'plus', 'weave-link-ico');
+    newBtn.addEventListener('click', () => this.plugin.openNewPlanModal());
+
+    const more = headRight.createEl('button', { type: 'button', cls: 'weave-link-btn' });
+    more.createSpan({ text: '全部' });
+    more.addEventListener('click', () => this.switchTab('plans'));
+
+    if (!activePlans.length) {
+      const empty = card.createDiv({ cls: 'weave-mini-empty' });
+      empty.createSpan({ text: '暂无进行中的长期规划 · ' });
+      const link = empty.createEl('a', { text: '新建一条', href: '#', cls: 'weave-inline-link' });
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        this.plugin.openNewPlanModal();
+      });
+      return;
+    }
+
+    const list = card.createDiv({ cls: 'weave-plan-mini-list' });
+    for (const plan of activePlans.slice(0, 4)) {
+      const row = list.createDiv({ cls: 'weave-plan-mini-item' });
+      row.addEventListener('click', () => {
+        this.planFilter = 'active';
+        this.switchTab('plans');
+      });
+
+      const top = row.createDiv({ cls: 'weave-plan-mini-top' });
+      const titleLink = top.createEl('a', {
+        text: plan.basename,
+        href: plan.path,
+        cls: 'weave-plan-mini-name',
+        attr: { title: '打开规划笔记' },
+      });
+      titleLink.addEventListener('click', (evt) => {
+        evt.preventDefault();
+        evt.stopPropagation();
+        void this.openNote(plan.path, evt.ctrlKey || evt.metaKey);
+      });
+      top.createSpan({
+        text: plan.totalCount > 0 ? `${plan.doneCount}/${plan.totalCount}` : HORIZON_LABELS[plan.horizon],
+        cls: 'weave-plan-mini-pct',
+      });
+
+      const track = row.createDiv({ cls: 'weave-progress-track' });
+      const bar = track.createDiv({ cls: 'weave-progress-fill' });
+      bar.style.width = `${plan.percent}%`;
+
+      const nextMs = plan.milestones.find((m) => !m.done && !m.hasChildren) || plan.milestones.find((m) => !m.done);
+      if (nextMs) {
+        const nextRow = row.createDiv({ cls: 'weave-plan-mini-next-row' });
+        const cb = nextRow.createEl('button', {
+          type: 'button',
+          cls: 'weave-task-check',
+          attr: { title: '完成这项里程碑' },
+        });
+        cb.addEventListener('click', (evt) => {
+          evt.stopPropagation();
+          void this.plugin.togglePlanMilestone(plan.path, nextMs.lineIndex);
+        });
+        nextRow.createSpan({ text: nextMs.text, cls: 'weave-plan-mini-next' });
+        const starBtn = nextRow.createEl('button', {
+          type: 'button',
+          cls: `weave-task-star${nextMs.focused ? ' is-active' : ''}`,
+          attr: { title: nextMs.focused ? '移出今日聚焦' : '加入今日聚焦' },
+        });
+        setIcon(starBtn, 'sun');
+        starBtn.addEventListener('click', (evt) => {
+          evt.stopPropagation();
+          void this.plugin.togglePlanMilestoneFocus(plan.path, nextMs.lineIndex);
+        });
+      }
+    }
+  }
+
+  /** 独立「规划」视图：左栏完整待办清单 · 右栏长期规划卡片墙 */
+  private renderPlansTab(el: HTMLElement): void {
+    const grid = el.createDiv({ cls: 'weave-plans-workspace' });
+    const focusedMs = this.getFocusedPlanMilestones();
+
+    // 左栏：待办清单
+    const leftCard = grid.createDiv({ cls: 'weave-bento-card' });
+    const lHead = leftCard.createDiv({ cls: 'weave-card-head' });
+    const lLeft = lHead.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(lLeft, 'check-square', 'weave-card-ico is-tone-blue');
+    lLeft.createSpan({ text: '日常待办', cls: 'weave-card-title' });
+    const openCnt = this.tasksModel.today.length + focusedMs.length + this.tasksModel.next.length;
+    if (openCnt > 0) lLeft.createSpan({ text: String(openCnt), cls: 'weave-card-count' });
+
+    const editBtn = lHead.createEl('button', { type: 'button', cls: 'weave-link-btn' });
+    iconEl(editBtn, 'file-text', 'weave-link-ico');
+    editBtn.createSpan({ text: '编辑 Tasks.md' });
+    editBtn.addEventListener('click', () => void this.plugin.openTasksFile());
+
+    // 添加待办输入栏（新建统一放入「近期清单」，点太阳图标再加入「今日聚焦」）
+    const composer = leftCard.createDiv({ cls: 'weave-task-composer' });
+    const input = composer.createEl('input', {
+      type: 'text',
+      cls: 'weave-task-add-input',
+      attr: { placeholder: '写下待办事项，回车放入近期清单…', 'data-weave-focus-key': 'plans-task-add' },
+    });
+    const tools = composer.createDiv({ cls: 'weave-task-composer-tools' });
+
+    const dateWrap = tools.createDiv({ cls: 'weave-date-pill-wrap' });
+    const dateInput = dateWrap.createEl('input', {
+      type: 'date',
+      cls: 'weave-date-native-hidden',
+      attr: { tabindex: '-1', 'aria-hidden': 'true' },
+    });
+    dateInput.value = this.newTaskDueDate;
+
+    const dateBtn = dateWrap.createEl('button', {
+      type: 'button',
+      cls: `weave-date-pill-btn${this.newTaskDueDate ? ' has-value' : ''}`,
+      attr: { title: '设置可选截止日期' },
+    });
+    iconEl(dateBtn, 'calendar', 'weave-act-ico');
+    const dateLabel = dateBtn.createSpan({
+      text: this.newTaskDueDate ? this.newTaskDueDate.slice(5) : '截止日期',
+    });
+
+    const clearDateBtn = dateWrap.createEl('button', {
+      type: 'button',
+      cls: 'weave-date-clear-btn',
+      attr: { title: '清除截止日期', 'aria-label': '清除截止日期' },
+    });
+    setIcon(clearDateBtn, 'x');
+    clearDateBtn.style.display = this.newTaskDueDate ? '' : 'none';
+
+    const syncDateUi = () => {
+      dateLabel.setText(this.newTaskDueDate ? this.newTaskDueDate.slice(5) : '截止日期');
+      dateBtn.toggleClass('has-value', Boolean(this.newTaskDueDate));
+      clearDateBtn.style.display = this.newTaskDueDate ? '' : 'none';
+    };
+
+    dateBtn.addEventListener('click', () => {
+      const pickerInput = dateInput as HTMLInputElement & { showPicker?: () => void };
+      if (typeof pickerInput.showPicker === 'function') {
+        try {
+          pickerInput.showPicker();
+          return;
+        } catch {
+          // fallback below
+        }
+      }
+      dateInput.focus();
+      dateInput.click();
+    });
+
+    dateInput.addEventListener('change', () => {
+      this.newTaskDueDate = dateInput.value.trim();
+      syncDateUi();
+    });
+
+    clearDateBtn.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      this.newTaskDueDate = '';
+      dateInput.value = '';
+      syncDateUi();
+    });
+
+    const submitTask = () => {
+      const val = input.value.trim();
+      if (!val) return;
+      const due = this.newTaskDueDate;
+      input.value = '';
+      this.newTaskDueDate = '';
+      dateInput.value = '';
+      syncDateUi();
+      this.pendingFocusKey = 'plans-task-add';
+      void this.plugin.addTaskItem(val, 'next', due);
+    };
+
+    const addBtn = tools.createEl('button', { type: 'button', text: '加入清单', cls: 'weave-act-btn is-primary' });
+    addBtn.addEventListener('click', submitTask);
+    input.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Enter' && !evt.isComposing) {
+        evt.preventDefault();
+        submitTask();
+      }
+    });
+
+    const body = leftCard.createDiv({ cls: 'weave-tasks-sections' });
+
+    // 今日聚焦（合并日常置顶待办 + 长期规划星标子任务）
+    this.renderTodayFocusSection(body, this.tasksModel.today, focusedMs);
+    // 近期清单
+    this.renderTaskSectionBlock(body, '近期清单', this.tasksModel.next, '近期清单为空，在上方输入回车即可添加');
+
+    // 已完成（默认折叠）
+    if (this.tasksModel.done.length > 0) {
+      const doneDetails = body.createEl('details', { cls: 'weave-done-details' });
+      doneDetails.createEl('summary', { text: `已完成（${this.tasksModel.done.length}）` });
+      const doneList = doneDetails.createDiv({ cls: 'weave-task-list' });
+      for (const t of this.tasksModel.done.slice(0, 30)) {
+        this.renderTaskRow(doneList, t);
+      }
+    }
+
+    // 右栏：长期规划卡片墙
+    const rightCol = grid.createDiv({ cls: 'weave-plans-col' });
+    const rToolbar = rightCol.createDiv({ cls: 'weave-toolbar' });
+    const chips = rToolbar.createDiv({ cls: 'weave-chips' });
+
+    const counts: Record<PlanFilter, number> = {
+      active: this.plansList.filter((p) => p.status === 'active').length,
+      paused: this.plansList.filter((p) => p.status === 'paused').length,
+      done: this.plansList.filter((p) => p.status === 'done').length,
+      all: this.plansList.length,
+    };
+    const filterSpecs: Array<{ id: PlanFilter; label: string }> = [
+      { id: 'active', label: `进行中 ${counts.active}` },
+      { id: 'paused', label: `暂停 ${counts.paused}` },
+      { id: 'done', label: `已完成 ${counts.done}` },
+      { id: 'all', label: `全部 ${counts.all}` },
+    ];
+    for (const sp of filterSpecs) {
+      const btn = chips.createEl('button', {
+        type: 'button',
+        text: sp.label,
+        cls: `weave-chip${this.planFilter === sp.id ? ' is-active' : ''}`,
+      });
+      btn.addEventListener('click', () => {
+        this.planFilter = sp.id;
+        this.renderBody();
+      });
+    }
+
+    const newPlanBtn = rToolbar.createEl('button', { type: 'button', cls: 'weave-cta-btn' });
+    iconEl(newPlanBtn, 'plus', 'weave-btn-ico');
+    newPlanBtn.createSpan({ text: '新建规划' });
+    newPlanBtn.addEventListener('click', () => this.plugin.openNewPlanModal());
+
+    const q = this.globalQuery.trim().toLowerCase();
+    const visiblePlans = this.plansList.filter((p) => {
+      if (this.planFilter !== 'all' && p.status !== this.planFilter) return false;
+      if (!q) return true;
+      const msText = p.milestones.map((m) => m.text).join(' ');
+      return `${p.basename} ${msText}`.toLowerCase().includes(q);
+    });
+
+    if (!visiblePlans.length) {
+      this.renderEmptyState(
+        rightCol,
+        'target',
+        this.plansList.length ? '当前筛选下没有规划' : '还没有长期规划，点右上角「新建规划」手写第一份目标。',
+      );
+      return;
+    }
+
+    const wall = rightCol.createDiv({ cls: 'weave-plan-wall' });
+    for (const plan of visiblePlans) {
+      this.renderPlanCard(wall, plan);
+    }
+  }
+
+  private renderTodayFocusSection(
+    parent: HTMLElement,
+    todayTasks: TaskItem[],
+    focusedMs: Array<{ plan: PlanItem; milestone: PlanMilestone }>,
+  ): void {
+    const total = todayTasks.length + focusedMs.length;
+    const sec = parent.createDiv({ cls: 'weave-task-sec' });
+    const hdr = sec.createDiv({ cls: 'weave-task-sec-head' });
+    hdr.createSpan({ text: '今日聚焦', cls: 'weave-task-sec-title' });
+    if (total > 0) hdr.createSpan({ text: String(total), cls: 'weave-card-count' });
+
+    if (!total) {
+      sec.createDiv({ text: '点下方清单或右侧规划里的太阳图标即可加入今日聚焦', cls: 'weave-task-empty' });
+      return;
+    }
+    const list = sec.createDiv({ cls: 'weave-task-list' });
+    for (const t of todayTasks) this.renderTaskRow(list, t);
+    for (const fm of focusedMs) this.renderFocusedMilestoneRow(list, fm.plan, fm.milestone);
+  }
+
+  private renderFocusedMilestoneRow(parent: HTMLElement, plan: PlanItem, ms: PlanMilestone): void {
+    const row = parent.createDiv({ cls: 'weave-task-row' });
+
+    const cb = row.createEl('button', {
+      type: 'button',
+      cls: 'weave-task-check',
+      attr: { 'aria-label': '完成这项规划子任务' },
+    });
+    cb.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      void this.plugin.togglePlanMilestone(plan.path, ms.lineIndex);
+    });
+
+    const content = row.createDiv({ cls: 'weave-task-content' });
+    const textEl = content.createSpan({ text: ms.text, cls: 'weave-task-text' });
+    this.attachInlineEdit(textEl, ms.text, (next) => {
+      void this.plugin.renamePlanMilestone(plan.path, ms.lineIndex, next);
+    });
+
+    const planTag = content.createEl('a', {
+      text: plan.basename,
+      href: plan.path,
+      cls: 'weave-task-plan-badge',
+      attr: { title: `来自规划「${plan.basename}」，点击打开笔记` },
+    });
+    planTag.addEventListener('click', (evt) => {
+      evt.preventDefault();
+      evt.stopPropagation();
+      void this.openNote(plan.path, evt.ctrlKey || evt.metaKey);
+    });
+
+    const starBtn = row.createEl('button', {
+      type: 'button',
+      cls: 'weave-task-star is-active',
+      attr: { title: '移出今日聚焦（保留在规划中）' },
+    });
+    setIcon(starBtn, 'sun');
+    starBtn.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      void this.plugin.togglePlanMilestoneFocus(plan.path, ms.lineIndex);
+    });
+  }
+
+  private renderTaskSectionBlock(
+    parent: HTMLElement,
+    title: string,
+    items: TaskItem[],
+    emptyText: string,
+  ): void {
+    const sec = parent.createDiv({ cls: 'weave-task-sec' });
+    const hdr = sec.createDiv({ cls: 'weave-task-sec-head' });
+    hdr.createSpan({ text: title, cls: 'weave-task-sec-title' });
+    if (items.length > 0) hdr.createSpan({ text: String(items.length), cls: 'weave-card-count' });
+
+    if (!items.length) {
+      sec.createDiv({ text: emptyText, cls: 'weave-task-empty' });
+      return;
+    }
+    const list = sec.createDiv({ cls: 'weave-task-list' });
+    for (const t of items) this.renderTaskRow(list, t);
+  }
+
+  private renderTaskRow(parent: HTMLElement, task: TaskItem): void {
+    const todayStr = localDate();
+    const isOverdue = !task.done && Boolean(task.dueDate) && task.dueDate < todayStr;
+    const row = parent.createDiv({ cls: `weave-task-row${task.done ? ' is-done' : ''}` });
+
+    const cb = row.createEl('button', {
+      type: 'button',
+      cls: `weave-task-check${task.done ? ' is-checked' : ''}`,
+      attr: { 'aria-label': task.done ? '取消完成' : '标记完成' },
+    });
+    if (task.done) setIcon(cb, 'check');
+    cb.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      void this.plugin.toggleTaskItem(task.lineIndex);
+    });
+
+    const content = row.createDiv({ cls: 'weave-task-content' });
+    const textEl = content.createSpan({ text: task.text, cls: 'weave-task-text' });
+    this.attachInlineEdit(textEl, task.text, (next) => {
+      void this.plugin.renameTaskItem(task.lineIndex, next);
+    });
+
+    if (task.dueDate) {
+      content.createSpan({
+        text: task.dueDate.slice(5),
+        cls: `weave-task-due${isOverdue ? ' is-overdue' : ''}`,
+        attr: { title: `截止日期：${task.dueDate}` },
+      });
+    } else if (task.done && task.completedDate) {
+      content.createSpan({ text: task.completedDate.slice(5), cls: 'weave-task-due' });
+    }
+
+    if (!task.done) {
+      const isToday = task.section === 'today';
+      const starBtn = row.createEl('button', {
+        type: 'button',
+        cls: `weave-task-star${isToday ? ' is-active' : ''}`,
+        attr: { title: isToday ? '移回近期清单' : '置顶到今日聚焦' },
+      });
+      setIcon(starBtn, 'sun');
+      starBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        void this.plugin.moveTaskItemSection(task.lineIndex, isToday ? 'next' : 'today');
+      });
+    }
+
+    const delBtn = row.createEl('button', {
+      type: 'button',
+      cls: 'weave-task-del',
+      attr: { title: '删除这条待办' },
+    });
+    setIcon(delBtn, 'x');
+    delBtn.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      void this.plugin.removeTaskItem(task.lineIndex);
+    });
+  }
+
+  private renderPlanCard(parent: HTMLElement, plan: PlanItem): void {
+    const card = parent.createDiv({ cls: 'weave-bento-card weave-plan-card' });
+
+    const head = card.createDiv({ cls: 'weave-plan-card-head' });
+    const titleLink = head.createEl('a', {
+      text: plan.basename,
+      href: plan.path,
+      cls: 'weave-plan-card-title',
+      attr: { title: '打开规划笔记' },
+    });
+    titleLink.addEventListener('click', (evt) => {
+      evt.preventDefault();
+      void this.openNote(plan.path, evt.ctrlKey || evt.metaKey);
+    });
+
+    const badges = head.createDiv({ cls: 'weave-plan-badges' });
+
+    // 点击周期胶囊直接循环切换：季度 → 年度 → 长期
+    const nextHorizonMap: Record<PlanHorizon, PlanHorizon> = {
+      quarter: 'year',
+      year: 'long',
+      long: 'quarter',
+    };
+    const horizonBtn = badges.createEl('button', {
+      type: 'button',
+      text: HORIZON_LABELS[plan.horizon],
+      cls: 'weave-plan-pill is-purple',
+      attr: { title: '点击切换周期（季度 / 年度 / 长期）' },
+    });
+    horizonBtn.addEventListener('click', () => {
+      void this.plugin.updatePlanMeta(plan.path, { horizon: nextHorizonMap[plan.horizon] });
+    });
+
+    // 点击状态胶囊直接切换：进行中 → 暂停 → 已完成
+    const nextStatusMap: Record<PlanStatus, PlanStatus> = {
+      active: 'paused',
+      paused: 'done',
+      done: 'active',
+    };
+    const statusCls = plan.status === 'done' ? 'is-green' : plan.status === 'paused' ? 'is-muted' : 'is-learn';
+    const statusBtn = badges.createEl('button', {
+      type: 'button',
+      text: PLAN_STATUS_LABELS[plan.status],
+      cls: `weave-plan-pill ${statusCls}`,
+      attr: { title: '点击切换状态（进行中 / 暂停 / 已完成）' },
+    });
+    statusBtn.addEventListener('click', () => {
+      void this.plugin.updatePlanMeta(plan.path, { status: nextStatusMap[plan.status] });
+    });
+
+    if (plan.targetDate) {
+      badges.createSpan({ text: plan.targetDate, cls: 'weave-plan-target' });
+    }
+
+    if (plan.goal) {
+      card.createDiv({ text: plan.goal, cls: 'weave-plan-goal' });
+    }
+
+    // 进度条
+    const progRow = card.createDiv({ cls: 'weave-plan-prog-row' });
+    const track = progRow.createDiv({ cls: 'weave-progress-track' });
+    const fill = track.createDiv({ cls: 'weave-progress-fill' });
+    fill.style.width = `${plan.percent}%`;
+    progRow.createSpan({
+      text: plan.totalCount > 0 ? `${plan.doneCount}/${plan.totalCount} · ${plan.percent}%` : '0 项里程碑',
+      cls: 'weave-plan-prog-txt',
+    });
+
+    // 按顶层里程碑分组（保留嵌套子任务树结构）
+    const groups: Array<{ root: PlanMilestone; items: PlanMilestone[] }> = [];
+    for (const ms of plan.milestones) {
+      if (ms.depth === 0 || groups.length === 0) {
+        groups.push({ root: ms, items: [ms] });
+      } else {
+        groups[groups.length - 1].items.push(ms);
+      }
+    }
+    const activeGroups = groups.filter((g) => !g.root.done || g.items.some((x) => !x.done));
+    const doneGroups = groups.filter((g) => g.root.done && g.items.every((x) => x.done));
+
+    // 若当前正在给某条里程碑连续输入子任务，算出该父节点的最后一个后代行号，把输入框紧跟在其子树末尾
+    const activeSub =
+      this.activeSubtaskParent?.planPath === plan.path ? this.activeSubtaskParent : null;
+    let subInputAfterLine = -1;
+    let subInputParent: PlanMilestone | null = null;
+    if (activeSub) {
+      const idx = plan.milestones.findIndex((m) => m.lineIndex === activeSub.parentLineIndex);
+      if (idx !== -1) {
+        subInputParent = plan.milestones[idx];
+        let lastIdx = idx;
+        for (let k = idx + 1; k < plan.milestones.length; k++) {
+          if (plan.milestones[k].depth <= subInputParent.depth) break;
+          lastIdx = k;
+        }
+        subInputAfterLine = plan.milestones[lastIdx].lineIndex;
+      }
+    }
+
+    if (activeGroups.length > 0) {
+      const msList = card.createDiv({ cls: 'weave-plan-ms-list' });
+      for (const g of activeGroups) {
+        let collapsedDepth: number | null = null;
+        for (const ms of g.items) {
+          if (collapsedDepth !== null) {
+            if (ms.depth > collapsedDepth) continue;
+            collapsedDepth = null;
+          }
+          this.renderPlanMilestoneRow(msList, plan.path, ms);
+          const isCollapsed = ms.hasChildren && this.collapsedMilestones.has(`${plan.path}::${ms.depth}::${ms.text}`);
+          if (isCollapsed) collapsedDepth = ms.depth;
+          if (!isCollapsed && subInputParent && ms.lineIndex === subInputAfterLine) {
+            this.renderSubtaskInlineInput(msList, plan.path, subInputParent);
+          }
+        }
+      }
+    }
+
+    // 已完成里程碑折叠区（按整棵完成的顶层里程碑归档）
+    if (doneGroups.length > 0) {
+      const doneBox = card.createEl('details', { cls: 'weave-plan-done-box' });
+      doneBox.createEl('summary', { text: `已完成 ${doneGroups.length} 项` });
+      const msList = doneBox.createDiv({ cls: 'weave-plan-ms-list' });
+      for (const g of doneGroups) {
+        for (const ms of g.items) {
+          this.renderPlanMilestoneRow(msList, plan.path, ms);
+        }
+      }
+    }
+
+    // 原地回车新增顶层里程碑输入框（连续回车不丢焦点）
+    const rootFocusKey = `plan-root:${plan.path}`;
+    const addRow = card.createDiv({ cls: 'weave-plan-add-row' });
+    const addInput = addRow.createEl('input', {
+      type: 'text',
+      cls: 'weave-plan-add-input',
+      attr: { placeholder: '+ 添加里程碑，回车保存…', 'data-weave-focus-key': rootFocusKey },
+    });
+    addInput.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Enter' && !evt.isComposing) {
+        evt.preventDefault();
+        const val = addInput.value.trim();
+        if (!val) return;
+        addInput.value = '';
+        this.activeSubtaskParent = null;
+        this.pendingFocusKey = rootFocusKey;
+        void this.plugin.addPlanMilestone(plan.path, val);
+      }
+    });
+  }
+
+  private renderSubtaskInlineInput(parent: HTMLElement, planPath: string, parentMs: PlanMilestone): void {
+    const focusKey = `plan-sub:${planPath}:${parentMs.lineIndex}`;
+    const wrap = parent.createDiv({ cls: 'weave-plan-sub-add-row' });
+    const level = Math.min(parentMs.depth + 1, 3);
+    wrap.style.marginLeft = `${level * 18}px`;
+
+    const input = wrap.createEl('input', {
+      type: 'text',
+      cls: 'weave-plan-sub-input',
+      attr: {
+        placeholder: `+ 添加「${parentMs.text}」的子任务，回车继续，Esc 结束…`,
+        'data-weave-focus-key': focusKey,
+      },
+    });
+
+    let skipBlur = false;
+
+    const cancelBtn = wrap.createEl('button', {
+      type: 'button',
+      cls: 'weave-plan-sub-cancel',
+      attr: { title: '关闭子任务输入' },
+    });
+    setIcon(cancelBtn, 'x');
+    cancelBtn.addEventListener('mousedown', (evt) => {
+      evt.preventDefault();
+      skipBlur = true;
+      this.activeSubtaskParent = null;
+      this.renderBody();
+    });
+
+    input.addEventListener('keydown', (evt) => {
+      if (evt.key === 'Escape') {
+        evt.preventDefault();
+        skipBlur = true;
+        this.activeSubtaskParent = null;
+        this.renderBody();
+        return;
+      }
+      if (evt.key === 'Enter' && !evt.isComposing) {
+        evt.preventDefault();
+        skipBlur = true;
+        const val = input.value.trim();
+        if (!val) {
+          this.activeSubtaskParent = null;
+          this.renderBody();
+          return;
+        }
+        input.value = '';
+        this.activeSubtaskParent = { planPath, parentLineIndex: parentMs.lineIndex };
+        this.pendingFocusKey = focusKey;
+        void this.plugin.addPlanSubtask(planPath, parentMs.lineIndex, val);
+      }
+    });
+
+    input.addEventListener('blur', () => {
+      if (skipBlur) return;
+      if (
+        this.activeSubtaskParent?.planPath !== planPath ||
+        this.activeSubtaskParent.parentLineIndex !== parentMs.lineIndex
+      ) {
+        return;
+      }
+      const val = input.value.trim();
+      this.activeSubtaskParent = null;
+      this.pendingFocusKey = null;
+      if (val) {
+        void this.plugin.addPlanSubtask(planPath, parentMs.lineIndex, val);
+      } else {
+        this.renderBody();
+      }
+    });
+  }
+
+  private attachInlineEdit(
+    textEl: HTMLElement,
+    currentText: string,
+    onSave: (nextText: string) => void,
+  ): void {
+    textEl.setAttr('title', '双击修改文字');
+    textEl.addEventListener('dblclick', (evt) => {
+      evt.stopPropagation();
+      const parent = textEl.parentElement;
+      if (!parent) return;
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = currentText;
+      input.className = 'weave-inline-edit-input';
+      parent.replaceChild(input, textEl);
+      input.focus();
+      input.select();
+
+      let finished = false;
+      const finish = (commit: boolean) => {
+        if (finished) return;
+        finished = true;
+        const next = input.value.trim();
+        if (commit && next && next !== currentText) {
+          onSave(next);
+          return;
+        }
+        if (input.parentElement === parent) {
+          parent.replaceChild(textEl, input);
+        }
+      };
+
+      input.addEventListener('keydown', (ke) => {
+        if (ke.key === 'Enter' && !ke.isComposing) {
+          ke.preventDefault();
+          finish(true);
+        } else if (ke.key === 'Escape') {
+          ke.preventDefault();
+          finish(false);
+        }
+      });
+      input.addEventListener('blur', () => finish(true));
+    });
+  }
+
+  private renderPlanMilestoneRow(
+    parent: HTMLElement,
+    planPath: string,
+    ms: PlanMilestone,
+  ): void {
+    const row = parent.createDiv({
+      cls: `weave-plan-ms-row${ms.done ? ' is-done' : ''}${ms.depth > 0 ? ' is-subtask' : ''}${ms.hasChildren ? ' is-parent' : ''}`,
+    });
+    if (ms.depth > 0) {
+      row.style.marginLeft = `${Math.min(ms.depth, 3) * 18}px`;
+    }
+
+    if (ms.hasChildren) {
+      const foldKey = `${planPath}::${ms.depth}::${ms.text}`;
+      const isCollapsed = this.collapsedMilestones.has(foldKey);
+      const foldBtn = row.createEl('button', {
+        type: 'button',
+        cls: 'weave-plan-fold-btn',
+        attr: { title: isCollapsed ? '展开子任务' : '收起子任务' },
+      });
+      setIcon(foldBtn, isCollapsed ? 'chevron-right' : 'chevron-down');
+      foldBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        if (isCollapsed) this.collapsedMilestones.delete(foldKey);
+        else this.collapsedMilestones.add(foldKey);
+        this.renderBody();
+      });
+    }
+
+    const cb = row.createEl('button', {
+      type: 'button',
+      cls: `weave-task-check${ms.done ? ' is-checked' : ''}`,
+    });
+    if (ms.done) setIcon(cb, 'check');
+    cb.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      void this.plugin.togglePlanMilestone(planPath, ms.lineIndex);
+    });
+
+    const textEl = row.createSpan({ text: ms.text, cls: 'weave-task-text' });
+    this.attachInlineEdit(textEl, ms.text, (next) => {
+      void this.plugin.renamePlanMilestone(planPath, ms.lineIndex, next);
+    });
+
+    if (ms.hasChildren && ms.childTotalCount > 0) {
+      row.createSpan({
+        text: `${ms.childDoneCount}/${ms.childTotalCount}`,
+        cls: 'weave-plan-sub-cnt',
+      });
+    }
+
+    if (!ms.done && ms.depth < 3) {
+      const isAdding =
+        this.activeSubtaskParent?.planPath === planPath &&
+        this.activeSubtaskParent.parentLineIndex === ms.lineIndex;
+      const addSubBtn = row.createEl('button', {
+        type: 'button',
+        cls: `weave-task-sub-add${isAdding ? ' is-active' : ''}`,
+        attr: { title: '添加子任务' },
+      });
+      setIcon(addSubBtn, 'plus');
+      addSubBtn.addEventListener('mousedown', (evt) => {
+        // 阻止先触发旧子任务输入框 blur 造成二次重绘，直接平滑切换或收起
+        evt.preventDefault();
+      });
+      addSubBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        if (isAdding) {
+          this.activeSubtaskParent = null;
+        } else {
+          this.collapsedMilestones.delete(`${planPath}::${ms.depth}::${ms.text}`);
+          this.activeSubtaskParent = { planPath, parentLineIndex: ms.lineIndex };
+          this.pendingFocusKey = `plan-sub:${planPath}:${ms.lineIndex}`;
+        }
+        this.renderBody();
+      });
+    }
+
+    if (!ms.done) {
+      const starBtn = row.createEl('button', {
+        type: 'button',
+        cls: `weave-task-star${ms.focused ? ' is-active' : ''}`,
+        attr: { title: ms.focused ? '移出今日聚焦' : '加入今日聚焦' },
+      });
+      setIcon(starBtn, 'sun');
+      starBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        void this.plugin.togglePlanMilestoneFocus(planPath, ms.lineIndex);
+      });
+    }
+
+    const delBtn = row.createEl('button', {
+      type: 'button',
+      cls: 'weave-task-del',
+      attr: { title: ms.hasChildren ? '删除这条里程碑及其全部子任务' : '删除这条里程碑' },
+    });
+    setIcon(delBtn, 'x');
+    delBtn.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      if (
+        this.activeSubtaskParent?.planPath === planPath &&
+        this.activeSubtaskParent.parentLineIndex === ms.lineIndex
+      ) {
+        this.activeSubtaskParent = null;
+      }
+      void this.plugin.removePlanMilestone(planPath, ms.lineIndex);
+    });
+  }
+
+  /** 极简单行 AI 快捷指令条（无多余标题框，紧凑利落） */
+  private renderBentoCommandsCard(parent: HTMLElement): void {
+    const m = this.currentModel;
+    const card = parent.createDiv({ cls: 'weave-bento-card weave-cmd-card' });
+
+    const cmdRow = card.createDiv({ cls: 'weave-cmd-grid' });
+    const cmds = [
+      { cmd: '/weave-rss', label: '筛 RSS', icon: 'rss', count: 0, accent: false },
+      { cmd: '/weave-triage', label: '补摘要', icon: 'sparkles', count: m.triageCount, accent: m.triageCount > 0 },
+      { cmd: '/weave-file', label: '入库', icon: 'rocket', count: m.ready.length, accent: m.ready.length > 0 },
+    ];
+    for (const c of cmds) {
+      const pill = cmdRow.createEl('button', {
+        type: 'button',
+        cls: `weave-cmd-pill${c.accent ? ' is-accent' : ''}`,
+        attr: { title: `点击复制 ${c.cmd}` },
+      });
+      iconEl(pill, c.icon, 'weave-cmd-ico');
+      pill.createSpan({ text: c.label });
+      if (c.count > 0) {
+        pill.createSpan({ text: String(c.count), cls: 'weave-cmd-badge' });
+      }
+      pill.addEventListener('click', () => void this.copyCommand(c.cmd));
+    }
+  }
+
+  private renderBentoCategoriesCard(parent: HTMLElement): void {
+    const card = parent.createDiv({ cls: 'weave-bento-card' });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'folder-tree', 'weave-card-ico is-tone-green');
+    headLeft.createSpan({ text: '分类', cls: 'weave-card-title' });
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+    const cfgBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '编辑分类指导' },
+    });
+    cfgBtn.createSpan({ text: '编辑' });
+    cfgBtn.addEventListener('click', () => this.plugin.openPluginSettings());
+
+    const countByCat = new Map<string, number>();
+    for (const item of this.currentModel.filed) {
+      if (item.category) countByCat.set(item.category, (countByCat.get(item.category) || 0) + 1);
+    }
+    const guidanceMap = new Map<string, string>();
+    for (const r of this.categoryRules) guidanceMap.set(r.category, r.guidance);
+
+    const grid = card.createDiv({ cls: 'weave-cat-bento' });
+    for (const cat of this.notesCategories) {
+      const meta = getCategoryMeta(cat);
+      const cnt = countByCat.get(cat) || 0;
+      const tile = grid.createEl('button', {
+        type: 'button',
+        cls: 'weave-cat-tile',
+        attr: { title: guidanceMap.get(cat) || cat },
+      });
+      const icoWrap = tile.createDiv({ cls: `weave-cat-tile-ico is-tone-${meta.tone}` });
+      setIcon(icoWrap, meta.icon);
+
+      tile.createSpan({ text: cat, cls: 'weave-cat-tile-name' });
+      tile.createSpan({ text: String(cnt), cls: 'weave-cat-tile-cnt' });
+
+      tile.addEventListener('click', () => this.switchTab('notes', { notesFilter: cat }));
+    }
+  }
+
+  private renderBentoRecentCard(parent: HTMLElement): void {
+    const recent = getRecentItems(this.currentModel, 5);
+    if (!recent.length) return;
+
+    const card = parent.createDiv({ cls: 'weave-bento-card' });
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'clock', 'weave-card-ico is-tone-neutral');
+    headLeft.createSpan({ text: '最近', cls: 'weave-card-title' });
+
+    const list = card.createDiv({ cls: 'weave-recent-list' });
+    for (const item of recent) {
+      const row = list.createEl('a', { cls: 'weave-recent-row', href: item.path });
+      const dotTone = item.zone === 'workbench' ? 'orange' : item.zone === 'notes' ? 'green' : 'blue';
+      row.createSpan({ cls: `weave-recent-dot is-tone-${dotTone}` });
+      row.createSpan({ text: item.basename, cls: 'weave-recent-title' });
+      row.createSpan({ text: formatRelativeDate(item), cls: 'weave-recent-date' });
+      row.addEventListener('click', (evt) => {
+        evt.preventDefault();
+        void this.openNote(item.path, evt.ctrlKey || evt.metaKey);
+      });
+    }
+  }
+
+  // ══════════════════════════════════════════════════
+  // 2. 全局搜索结果
+  // ══════════════════════════════════════════════════
+  private renderGlobalSearchResults(el: HTMLElement, query: string): void {
+    const results = searchHomeItems(this.currentModel, query);
+    const bar = el.createDiv({ cls: 'weave-section-bar' });
+    bar.createSpan({ text: `「${query}」· ${results.length} 条结果`, cls: 'weave-section-label' });
+    const clear = bar.createEl('button', { type: 'button', text: '返回', cls: 'weave-link-btn' });
+    clear.addEventListener('click', () => {
+      this.globalQuery = '';
+      if (this.searchInputEl) this.searchInputEl.value = '';
+      if (this.searchClearEl) this.searchClearEl.style.display = 'none';
+      this.renderBody();
+    });
+
+    if (!results.length) {
+      this.renderEmptyState(el, 'search', '没有匹配的笔记');
+      return;
+    }
+
+    const card = el.createDiv({ cls: 'weave-bento-card' });
+    const list = card.createDiv({ cls: 'weave-media-list' });
+    for (const item of results) {
+      const mode: 'inbox' | 'workbench' | 'ready' | 'notes' =
+        item.status === 'ready' ? 'ready' : item.zone === 'inbox' ? 'inbox' : item.zone === 'workbench' ? 'workbench' : 'notes';
+      this.renderMediaRow(list, item, mode);
+    }
+  }
+
+  // ══════════════════════════════════════════════════
+  // 3. 独立视图：收件箱 / 工作台 / 待入库 / 知识库
+  // ══════════════════════════════════════════════════
+  private renderInboxPanel(el: HTMLElement): void {
+    const all = this.currentModel.inbox;
+    const toolbar = el.createDiv({ cls: 'weave-toolbar' });
+    const chips = toolbar.createDiv({ cls: 'weave-chips' });
+
+    const learnCount = all.filter((i) => i.aiRecommend === 'learn').length;
+    const skipCount = all.filter((i) => i.aiRecommend === 'skip').length;
+    const triageCount = all.filter((i) => i.needsTriage).length;
+
+    const specs: Array<{ id: InboxSubFilter; label: string }> = [
+      { id: 'all', label: `全部 ${all.length}` },
+      { id: 'learn', label: `推荐 ${learnCount}` },
+      { id: 'skip', label: `跳过 ${skipCount}` },
+    ];
+    if (triageCount > 0) specs.push({ id: 'triage', label: `待摘要 ${triageCount}` });
+
+    for (const sp of specs) {
+      const btn = chips.createEl('button', {
+        text: sp.label,
+        type: 'button',
+        cls: `weave-chip${this.inboxFilter === sp.id ? ' is-active' : ''}`,
+      });
+      btn.addEventListener('click', () => {
+        this.inboxFilter = sp.id;
+        this.renderBody();
+      });
+    }
+
+    const rightTools = toolbar.createDiv({ cls: 'weave-toolbar-right' });
+    if (triageCount > 0) {
+      const copyBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-subtle-btn' });
+      iconEl(copyBtn, 'copy', 'weave-btn-ico');
+      copyBtn.createSpan({ text: '/weave-triage' });
+      copyBtn.addEventListener('click', () => void this.copyCommand('/weave-triage'));
+    }
+    this.renderLayoutToggle(rightTools, this.inboxLayout, (next) => {
+      this.inboxLayout = next;
+      this.renderBody();
+    });
+
+    const q = this.globalQuery.trim().toLowerCase();
+    const filtered = all.filter((item) => {
+      if (this.inboxFilter === 'learn' && item.aiRecommend !== 'learn') return false;
+      if (this.inboxFilter === 'skip' && item.aiRecommend !== 'skip') return false;
+      if (this.inboxFilter === 'triage' && !item.needsTriage) return false;
+      if (!q) return true;
+      return `${item.basename} ${item.summary} ${item.aiReason} ${item.tags.join(' ')}`.toLowerCase().includes(q);
+    });
+
+    if (!filtered.length) {
+      this.renderEmptyState(el, 'inbox', all.length ? '无匹配资料' : '收件箱已清空');
+      return;
+    }
+
+    if (this.inboxLayout === 'cards') {
+      const grid = el.createDiv({ cls: 'weave-gallery-grid' });
+      for (const item of filtered) this.renderGalleryCard(grid, item, 'inbox');
+    } else {
+      const card = el.createDiv({ cls: 'weave-bento-card' });
+      const list = card.createDiv({ cls: 'weave-media-list' });
+      for (const item of filtered) this.renderMediaRow(list, item, 'inbox');
+    }
+  }
+
+  private renderWorkbenchPanel(el: HTMLElement): void {
+    const q = this.globalQuery.trim().toLowerCase();
+    const items = this.currentModel.workbench.filter((item) => {
+      if (!q) return true;
+      return `${item.basename} ${item.summary} ${item.tags.join(' ')}`.toLowerCase().includes(q);
+    });
+
+    const toolbar = el.createDiv({ cls: 'weave-toolbar' });
+    toolbar.createSpan({ text: `${items.length} 篇`, cls: 'weave-section-label' });
+    const rightTools = toolbar.createDiv({ cls: 'weave-toolbar-right' });
+    this.renderLayoutToggle(rightTools, this.workbenchLayout, (next) => {
+      this.workbenchLayout = next;
+      this.renderBody();
+    });
+
+    if (!items.length) {
+      this.renderEmptyState(el, 'book-open', '工作台为空');
+      return;
+    }
+
+    if (this.workbenchLayout === 'cards') {
+      const grid = el.createDiv({ cls: 'weave-gallery-grid' });
+      for (const item of items) this.renderGalleryCard(grid, item, 'workbench');
+    } else {
+      const card = el.createDiv({ cls: 'weave-bento-card' });
+      const list = card.createDiv({ cls: 'weave-media-list' });
+      for (const item of items) this.renderMediaRow(list, item, 'workbench');
+    }
+  }
+
+  private renderReadyPanel(el: HTMLElement): void {
+    const items = this.currentModel.ready;
+    if (!items.length) {
+      this.renderEmptyState(el, 'rocket', '暂无待入库笔记');
+      return;
+    }
+
+    const toolbar = el.createDiv({ cls: 'weave-toolbar' });
+    toolbar.createSpan({ text: `${items.length} 篇待入库`, cls: 'weave-section-label' });
+    const copyBtn = toolbar.createEl('button', { type: 'button', cls: 'weave-cta-btn' });
+    iconEl(copyBtn, 'copy', 'weave-btn-ico');
+    copyBtn.createSpan({ text: '复制 /weave-file' });
+    copyBtn.addEventListener('click', () => void this.copyCommand('/weave-file'));
+
+    const card = el.createDiv({ cls: 'weave-bento-card' });
+    const list = card.createDiv({ cls: 'weave-media-list' });
+    for (const item of items) this.renderMediaRow(list, item, 'ready');
+  }
+
+  private renderNotesPanel(el: HTMLElement): void {
+    const all = this.currentModel.filed;
+    const toolbar = el.createDiv({ cls: 'weave-toolbar' });
+    const chips = toolbar.createDiv({ cls: 'weave-chips' });
+
+    const countByCat = new Map<string, number>();
+    let humanCount = 0;
+    for (const item of all) {
+      if (item.origin === 'human') humanCount++;
+      if (item.category) countByCat.set(item.category, (countByCat.get(item.category) || 0) + 1);
+    }
+
+    const chipDefs: Array<{ id: string; label: string }> = [
+      { id: 'ALL', label: `全部 ${all.length}` },
+      { id: 'HUMAN', label: `手写 ${humanCount}` },
+      ...this.notesCategories.map((c) => ({
+        id: c,
+        label: countByCat.get(c) ? `${c} ${countByCat.get(c)}` : c,
+      })),
+    ];
+
+    for (const cd of chipDefs) {
+      const btn = chips.createEl('button', {
+        text: cd.label,
+        type: 'button',
+        cls: `weave-chip${this.notesFilter === cd.id ? ' is-active' : ''}`,
+      });
+      btn.addEventListener('click', () => {
+        this.notesFilter = cd.id;
+        this.renderBody();
+      });
+    }
+
+    const rightTools = toolbar.createDiv({ cls: 'weave-toolbar-right' });
+    this.renderLayoutToggle(rightTools, this.notesLayout, (next) => {
+      this.notesLayout = next;
+      this.renderBody();
+    });
+
+    const filtered = filterFiledItems(all, this.notesFilter, this.globalQuery);
+    if (!filtered.length) {
+      this.renderEmptyState(el, 'library', all.length ? '无匹配笔记' : '知识库为空');
+      return;
+    }
+
+    if (this.notesLayout === 'cards') {
+      const grid = el.createDiv({ cls: 'weave-gallery-grid' });
+      for (const item of filtered) this.renderGalleryCard(grid, item, 'notes');
+    } else {
+      const card = el.createDiv({ cls: 'weave-bento-card' });
+      const list = card.createDiv({ cls: 'weave-media-list' });
+      for (const item of filtered) this.renderMediaRow(list, item, 'notes');
+    }
+  }
+
+  private renderLayoutToggle(parent: HTMLElement, current: ViewLayout, onChange: (next: ViewLayout) => void): void {
+    const group = parent.createDiv({ cls: 'weave-layout-toggle' });
+    const cardBtn = group.createEl('button', {
+      type: 'button',
+      cls: `weave-layout-btn${current === 'cards' ? ' is-active' : ''}`,
+      attr: { title: '卡片视图' },
+    });
+    setIcon(cardBtn, 'layout-grid');
+    cardBtn.addEventListener('click', () => {
+      if (current !== 'cards') onChange('cards');
+    });
+
+    const listBtn = group.createEl('button', {
+      type: 'button',
+      cls: `weave-layout-btn${current === 'list' ? ' is-active' : ''}`,
+      attr: { title: '列表视图' },
+    });
+    setIcon(listBtn, 'list');
+    listBtn.addEventListener('click', () => {
+      if (current !== 'list') onChange('list');
+    });
+  }
+
+  // ══════════════════════════════════════════════════
+  // 4. 极简卡片 & 列表行（无图时不硬塞大灰框）
+  // ══════════════════════════════════════════════════
+  private renderGalleryCard(
+    parent: HTMLElement,
+    item: HomeItem,
+    mode: 'inbox' | 'workbench' | 'notes',
+    compact = false,
+  ): void {
+    const origin = getOriginMeta(item.origin);
+    const hasCover = Boolean(item.cover);
+    const card = parent.createDiv({
+      cls: `weave-note-card${compact ? ' is-compact' : ''}${hasCover ? ' has-cover' : ' is-text-only'}`,
+    });
+    card.addEventListener('click', (evt) => {
+      void this.openNote(item.path, evt.ctrlKey || evt.metaKey);
+    });
+
+    const badge = this.getCardBadge(item, mode);
+
+    if (hasCover) {
+      const coverBox = card.createDiv({ cls: `weave-card-cover is-tone-${origin.tone}` });
+      const img = coverBox.createEl('img', {
+        cls: 'weave-card-cover-img',
+        attr: { src: item.cover, alt: item.basename, loading: 'lazy' },
+      });
+      img.addEventListener('error', () => {
+        coverBox.remove();
+        card.removeClass('has-cover');
+        card.addClass('is-text-only');
+      });
+      if (badge) {
+        coverBox.createSpan({ text: badge.label, cls: `weave-cover-badge ${badge.cls}` });
+      }
+    }
+
+    const body = card.createDiv({ cls: 'weave-note-card-body' });
+
+    // 无图卡用极简顶部小标签行，绝不占大块灰面积
+    if (!hasCover && badge) {
+      const topTag = body.createDiv({ cls: 'weave-text-card-top' });
+      topTag.createSpan({ text: badge.label, cls: `weave-tag-pill ${badge.cls}` });
+    }
+
+    body.createDiv({ text: item.basename, cls: 'weave-note-card-title' });
+
+    const desc = mode === 'inbox' ? (item.aiReason || item.summary) : item.summary;
+    if (desc) {
+      body.createDiv({ text: desc, cls: 'weave-note-card-desc' });
+    }
+
+    if (item.tags.length > 0) {
+      const tagRow = body.createDiv({ cls: 'weave-card-tags' });
+      for (const tag of item.tags.slice(0, 2)) {
+        tagRow.createSpan({ text: `#${formatTagShort(tag)}`, cls: 'weave-card-tag' });
+      }
+    }
+
+    const footer = card.createDiv({ cls: 'weave-note-card-foot' });
+    const meta = footer.createDiv({ cls: 'weave-card-foot-meta' });
+    meta.createSpan({ text: formatRelativeDate(item) || origin.label });
+
+    const ops = footer.createDiv({ cls: 'weave-card-foot-ops' });
+    if (mode === 'inbox') {
+      if (item.status === 'learning') {
+        this.renderActionBtn(ops, item, 'move-to-workbench', '移入', 'folder-input', true);
+      } else {
+        this.renderActionBtn(ops, item, 'start-learning', '学习', 'book-open', item.aiRecommend !== 'skip');
+        this.renderActionBtn(ops, item, 'mark-ready', '入库', 'archive', item.aiRecommend === 'skip');
+      }
+    } else if (mode === 'workbench') {
+      this.renderActionBtn(ops, item, 'mark-ready', '待入库', 'check', true);
+    }
+  }
+
+  private getCardBadge(
+    item: HomeItem,
+    mode: 'inbox' | 'workbench' | 'notes',
+  ): { label: string; cls: string } | null {
+    if (mode === 'inbox') {
+      if (item.aiRecommend === 'learn') return { label: '推荐学', cls: 'is-learn' };
+      if (item.aiRecommend === 'skip') return { label: '跳过', cls: 'is-muted' };
+      if (item.needsTriage) return { label: '待摘要', cls: 'is-warn' };
+      return null;
+    }
+    if (mode === 'workbench') {
+      const isLearning = item.status === 'learning' || item.type === 'source';
+      return { label: isLearning ? '学习中' : '草稿', cls: isLearning ? 'is-warn' : 'is-purple' };
+    }
+    if (item.category) return { label: item.category, cls: 'is-green' };
+    return null;
+  }
+
+  private renderMediaRow(
+    parent: HTMLElement,
+    item: HomeItem,
+    mode: 'inbox' | 'workbench' | 'ready' | 'notes',
+  ): void {
+    const origin = getOriginMeta(item.origin);
+    const row = parent.createDiv({ cls: 'weave-media-row' });
+    row.addEventListener('click', (evt) => {
+      void this.openNote(item.path, evt.ctrlKey || evt.metaKey);
+    });
+
+    if (item.cover) {
+      const thumb = row.createDiv({ cls: 'weave-row-thumb' });
+      const img = thumb.createEl('img', {
+        cls: 'weave-row-thumb-img',
+        attr: { src: item.cover, alt: '', loading: 'lazy' },
+      });
+      img.addEventListener('error', () => {
+        thumb.empty();
+        thumb.className = `weave-row-ico is-tone-${origin.tone}`;
+        setIcon(thumb, origin.icon);
+      });
+    } else {
+      const ico = row.createDiv({ cls: `weave-row-ico is-tone-${origin.tone}` });
+      setIcon(ico, origin.icon);
+    }
+
+    const main = row.createDiv({ cls: 'weave-row-main' });
+    const titleLine = main.createDiv({ cls: 'weave-row-title-line' });
+    titleLine.createSpan({ text: item.basename, cls: 'weave-row-title' });
+
+    if (mode === 'inbox') {
+      if (item.aiRecommend === 'learn') titleLine.createSpan({ text: '推荐', cls: 'weave-tag-pill is-learn' });
+      else if (item.aiRecommend === 'skip') titleLine.createSpan({ text: '跳过', cls: 'weave-tag-pill is-muted' });
+      else if (item.needsTriage) titleLine.createSpan({ text: '待摘要', cls: 'weave-tag-pill is-warn' });
+    } else if (mode === 'workbench') {
+      const isLearning = item.status === 'learning' || item.type === 'source';
+      titleLine.createSpan({ text: isLearning ? '学习中' : '草稿', cls: `weave-tag-pill ${isLearning ? 'is-warn' : 'is-purple'}` });
+    } else if (mode === 'ready') {
+      titleLine.createSpan({ text: item.zone === 'inbox' ? '收件箱' : '工作台', cls: 'weave-tag-pill is-muted' });
+    } else if (item.category) {
+      titleLine.createSpan({ text: item.category, cls: 'weave-tag-pill is-green' });
+    }
+
+    const desc = mode === 'inbox' ? (item.aiReason || item.summary) : item.summary;
+    if (desc) {
+      main.createDiv({ text: desc, cls: 'weave-row-desc' });
+    }
+
+    const meta = main.createDiv({ cls: 'weave-row-meta' });
+    meta.createSpan({ text: formatRelativeDate(item) || origin.label });
+    for (const tag of item.tags.slice(0, 2)) {
+      meta.createSpan({ text: `#${formatTagShort(tag)}`, cls: 'weave-row-tag' });
+    }
+
+    if (mode !== 'notes') {
+      const ops = row.createDiv({ cls: 'weave-row-ops' });
+      if (mode === 'inbox') {
+        if (item.status === 'learning') {
+          this.renderActionBtn(ops, item, 'move-to-workbench', '移入', 'folder-input', true);
+          this.renderActionBtn(ops, item, 'mark-ready', '入库', 'archive', false);
+        } else {
+          this.renderActionBtn(ops, item, 'start-learning', '学习', 'book-open', item.aiRecommend !== 'skip');
+          this.renderActionBtn(ops, item, 'mark-ready', '入库', 'archive', item.aiRecommend === 'skip');
+        }
+      } else if (mode === 'workbench') {
+        this.renderActionBtn(ops, item, 'mark-ready', '待入库', 'check', true);
+      } else if (mode === 'ready') {
+        this.renderActionBtn(ops, item, 'revert', '撤回', 'rotate-ccw', false);
+      }
+    }
+  }
+
+  private renderActionBtn(
+    parent: HTMLElement,
+    item: HomeItem,
+    action: WeaveAction,
+    label: string,
+    iconName: string,
+    primary: boolean,
+  ): void {
+    const btn = parent.createEl('button', {
+      type: 'button',
+      cls: primary ? 'weave-act-btn is-primary' : 'weave-act-btn',
+    });
+    iconEl(btn, iconName, 'weave-act-ico');
+    btn.createSpan({ text: label });
+    btn.addEventListener('click', (evt) => {
+      evt.preventDefault();
+      evt.stopPropagation();
+      const file = this.app.vault.getAbstractFileByPath(item.path);
+      if (!(file instanceof TFile)) {
+        new Notice(`找不到文件：${item.path}`);
+        return;
+      }
+      btn.disabled = true;
+      void this.plugin.performAction(file, action).finally(() => {
+        btn.disabled = false;
+      });
+    });
+  }
+
+  private renderEmptyState(parent: HTMLElement, iconName: string, text: string): void {
+    const box = parent.createDiv({ cls: 'weave-empty-state' });
+    const ico = box.createDiv({ cls: 'weave-empty-ico' });
+    setIcon(ico, iconName);
+    box.createDiv({ text, cls: 'weave-empty-text' });
+  }
+
+  private async openNote(filePath: string, forceNewTab: boolean): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) {
+      new Notice(`找不到笔记：${filePath}`);
+      return;
+    }
+    if (!forceNewTab) {
+      const existing = this.app.workspace.getLeavesOfType('markdown').find((l) => {
+        const v = l.view as { file?: TFile };
+        return v.file?.path === file.path;
+      });
+      if (existing) {
+        this.app.workspace.setActiveLeaf(existing, { focus: true });
+        return;
+      }
+    }
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.openFile(file);
+  }
+
+  private async copyCommand(cmd: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      new Notice(`已复制 ${cmd}`);
+    } catch {
+      new Notice(`请发送：${cmd}`);
+    }
+  }
+}

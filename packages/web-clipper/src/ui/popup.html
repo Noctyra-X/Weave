@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="common.css">
+  <style>
+    body { width: 460px; }
+    header { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 14px; border-bottom: 1px solid var(--border); }
+    header img { width: 18px; height: 18px; }
+    header strong { flex: 1; font-size: 13px; }
+    main { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+    #title { font-size: 15px; font-weight: 600; padding: 6px 8px; margin: 0 -8px; border-color: transparent; background: transparent; }
+    #title:hover { border-color: var(--border); }
+    #title:focus { border-color: var(--accent); }
+
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip { padding: 1px 8px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; white-space: nowrap; }
+    .seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--surface); }
+    .seg button { padding: 2px 10px; border: none; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; }
+    .seg button.active { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+    .preview { height: 250px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+    .preview.rendered { font-size: 13px; line-height: 1.7; }
+    .preview.rendered > :first-child { margin-top: 0; }
+    .preview.rendered img { max-width: 100%; height: auto; border-radius: 6px; }
+    .preview.rendered pre { padding: 8px 10px; border-radius: 6px; background: var(--surface); overflow: auto; font-size: 12px; }
+    .preview.rendered code { font: 12px ui-monospace, Consolas, monospace; }
+    .preview.rendered table { border-collapse: collapse; font-size: 12px; }
+    .preview.rendered td, .preview.rendered th { border: 1px solid var(--border); padding: 3px 6px; }
+    .preview.rendered blockquote { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+    .preview.rendered h1, .preview.rendered h2, .preview.rendered h3, .preview.rendered h4 { font-size: 14px; margin: 14px 0 6px; }
+    .preview.rendered a { color: var(--accent); }
+    .preview.source { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--muted); }
+    .empty { color: var(--faint); text-align: center; padding-top: 90px; }
+
+    #thought { height: 54px; }
+    footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    footer .hint { font-size: 11px; color: var(--faint); display: flex; align-items: center; gap: 3px; }
+    #save { min-width: 96px; }
+
+    /* 加载骨架 */
+    .skeleton { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+    .sk { border-radius: 6px; background: linear-gradient(90deg, var(--surface) 25%, var(--border) 50%, var(--surface) 75%);
+          background-size: 200% 100%; animation: sk 1.2s infinite; }
+    @keyframes sk { to { background-position: -200% 0; } }
+
+    /* 保存成功 */
+    .done { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 20px 40px; text-align: center; }
+    .done .check { width: 40px; height: 40px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); display: grid; place-items: center; }
+    .done .check svg { width: 22px; height: 22px; }
+    .done strong { font-size: 14px; }
+    .done .path { font-size: 12px; color: var(--muted); word-break: break-all; white-space: pre-line; }
+  </style>
+</head>
+<body>
+  <header>
+    <img src="icons/48.png" alt="">
+    <strong>Weave 剪藏</strong>
+    <button class="icon" id="open-options" title="设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </header>
+
+  <div class="skeleton" id="loading">
+    <div class="sk" style="height:22px;width:70%"></div>
+    <div class="sk" style="height:14px;width:40%"></div>
+    <div class="sk" style="height:250px"></div>
+  </div>
+
+  <main id="form" hidden>
+    <div class="banner info" id="setup" hidden>还没连接 Obsidian，<a href="#" id="setup-link">去设置</a></div>
+
+    <input id="title" type="text" placeholder="标题">
+
+    <div class="bar">
+      <div class="chips" id="chips"></div>
+      <div class="seg">
+        <button id="tab-rendered" class="active">预览</button>
+        <button id="tab-source">Markdown</button>
+      </div>
+    </div>
+    <div class="preview rendered" id="preview-rendered"></div>
+    <pre class="preview source" id="preview-source" hidden></pre>
+
+    <label class="switch" id="selection-row" hidden>
+      <input type="checkbox" id="selection-only"> 只保存选中的内容
+    </label>
+
+    <textarea id="thought" placeholder="写点想法（可选）"></textarea>
+
+    <footer>
+      <span class="hint"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 直接保存</span>
+      <button class="primary" id="save">保存</button>
+    </footer>
+
+    <div class="banner err" id="error" hidden></div>
+  </main>
+
+  <div class="done" id="done" hidden>
+    <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+    <strong>已存入 Inbox</strong>
+    <div class="path" id="done-path"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

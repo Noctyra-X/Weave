@@ -1,0 +1,26 @@
+{
+  "name": "weave-web-clipper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Weave（思纬）轻量浏览器剪藏：提取正文、图片本地化，写入 Weave Vault 的 Inbox",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/run.mjs",
+    "fetch-fixtures": "node test/fetch-fixtures.mjs"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2"
+  },
+  "devDependencies": {
+    "@types/chrome": "latest",
+    "@types/turndown": "latest",
+    "esbuild": "^0.28.0",
+    "jsdom": "latest",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,2655 @@
+/* Weave（思纬）Obsidian 插件样式 — 极简克制，完整适配 Minimal 与明暗主题 */
+
+/* ══════════════════════════════════════════════════
+   1. 笔记右下角悬浮操作胶囊（仅 Inbox / Workbench）
+   ══════════════════════════════════════════════════ */
+.view-content:has(> .weave-fab) {
+  position: relative;
+}
+
+.weave-fab {
+  position: absolute;
+  left: 22px;
+  bottom: 24px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px 5px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 85%, transparent);
+  background: color-mix(in srgb, var(--background-primary) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+  opacity: 0.9;
+  transition: opacity 0.16s ease, box-shadow 0.16s ease;
+}
+
+.weave-fab:hover {
+  opacity: 1;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.12);
+}
+
+.weave-fab-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.weave-fab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--weave-tone, var(--text-muted));
+}
+
+.weave-fab-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--background-modifier-border);
+  margin: 0 2px;
+}
+
+.weave-fab button.weave-fab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.weave-fab button.weave-fab-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-fab button.weave-fab-btn.is-primary {
+  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  color: var(--text-accent);
+}
+
+.weave-fab button.weave-fab-btn.is-primary:hover {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.weave-fab-ico {
+  display: inline-flex;
+  align-items: center;
+}
+
+.weave-fab-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ══════════════════════════════════════════════════
+   2. 新建手写笔记弹窗
+   ══════════════════════════════════════════════════ */
+.weave-new-note-modal .weave-modal-input {
+  width: 100%;
+  margin-top: 8px;
+  margin-bottom: 14px;
+}
+
+.weave-new-note-modal .weave-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ══════════════════════════════════════════════════
+   3. 插件设置页（极简 3 标签页 + 单行紧凑分类表）
+   ══════════════════════════════════════════════════ */
+.weave-settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.weave-settings-title {
+  margin: 0;
+  font-size: 18px;
+}
+
+.weave-settings-sub {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.weave-ghost-btn {
+  background: transparent;
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 4px 10px;
+  height: 28px;
+}
+
+.weave-ghost-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  margin-bottom: 16px;
+}
+
+.weave-tab {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 7px 14px;
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-tab:hover {
+  color: var(--text-normal);
+  background: transparent;
+}
+
+.weave-tab.is-active {
+  color: var(--text-accent);
+  border-bottom-color: var(--interactive-accent);
+  font-weight: 600;
+}
+
+.weave-muted-note {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.weave-cat-table {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.weave-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.weave-cat-row:first-child {
+  border-top: none;
+}
+
+.weave-cat-head {
+  background: var(--background-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 6px 10px;
+}
+
+.weave-cat-col-idx {
+  width: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.weave-cat-col-name {
+  width: 112px;
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+.weave-cat-col-desc {
+  flex: 1;
+  min-width: 0;
+}
+
+.weave-cat-col-ops {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.weave-inline-input {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 4px 6px;
+  border-radius: var(--radius-s);
+  font-size: 13px;
+}
+
+.weave-inline-input:hover {
+  background: var(--background-modifier-hover);
+}
+
+.weave-inline-input:focus {
+  background: var(--background-primary);
+  border-color: var(--interactive-accent);
+}
+
+.weave-icon-btn {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  color: var(--text-faint);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.weave-icon-btn:hover:not(:disabled) {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-icon-del:hover:not(:disabled) {
+  color: var(--text-error);
+}
+
+.weave-icon-btn:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.weave-rules-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.weave-advanced-details {
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.weave-advanced-details > summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+/* ══════════════════════════════════════════════════
+   4. Weave 工作台主页 v3 — 极简 · 时钟日历 · 热力图
+   ══════════════════════════════════════════════════ */
+
+/* 语义色调 Token */
+.is-tone-blue { --weave-tone: var(--color-blue, #3b82f6); }
+.is-tone-orange { --weave-tone: var(--color-orange, #f59e0b); }
+.is-tone-green { --weave-tone: var(--color-green, #22c55e); }
+.is-tone-purple { --weave-tone: var(--color-purple, #8b5cf6); }
+.is-tone-pink { --weave-tone: var(--color-pink, #ec4899); }
+.is-tone-teal { --weave-tone: var(--color-cyan, #14b8a6); }
+.is-tone-red { --weave-tone: var(--color-red, #ef4444); }
+.is-tone-neutral,
+.is-tone-muted { --weave-tone: var(--text-muted); }
+
+.weave-home {
+  padding: 0 !important;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  background: color-mix(in srgb, var(--background-secondary) 52%, var(--background-primary));
+}
+
+.weave-home::-webkit-scrollbar {
+  display: none;
+}
+
+/* 彻底屏蔽 Minimal / 默认主题给普通 button 注入的阴影、内边距和最小高度 */
+.weave-home button {
+  box-shadow: none;
+  margin: 0;
+  min-height: 0;
+  min-width: 0;
+  font-family: inherit;
+  line-height: 1.2;
+}
+
+.weave-home-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 22px 26px 56px;
+}
+
+@media (max-width: 700px) {
+  .weave-home-wrap {
+    padding: 14px 12px 44px;
+  }
+}
+
+/* ── 极简单行顶栏 ── */
+.weave-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.weave-seg-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--background-secondary) 82%, var(--background-modifier-border));
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 75%, transparent);
+}
+
+.weave-home button.weave-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.weave-home button.weave-seg-btn:hover {
+  color: var(--text-normal);
+  background: color-mix(in srgb, var(--background-primary) 50%, transparent);
+}
+
+.weave-home button.weave-seg-btn.is-active {
+  color: var(--text-normal);
+  background: var(--background-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07), 0 0 0 1px color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+}
+
+.weave-seg-ico {
+  display: inline-flex;
+  opacity: 0.72;
+}
+
+.weave-seg-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-home button.weave-seg-btn.is-active .weave-seg-ico {
+  color: var(--text-accent);
+  opacity: 1;
+}
+
+.weave-seg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4.5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in srgb, var(--text-faint) 16%, transparent);
+  color: var(--text-muted);
+}
+
+.weave-seg-badge.is-accent {
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  color: var(--text-accent);
+}
+
+.weave-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.weave-global-search {
+  display: inline-flex;
+  align-items: center;
+  width: 158px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
+  background: var(--background-primary);
+  transition: border-color 0.15s ease, width 0.18s ease, box-shadow 0.15s ease;
+}
+
+.weave-global-search:focus-within {
+  width: 204px;
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+.weave-search-ico {
+  display: inline-flex;
+  color: var(--text-faint);
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+
+.weave-search-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-global-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  font-size: 12.5px;
+  color: var(--text-normal);
+}
+
+.weave-global-search-input::placeholder {
+  color: var(--text-faint);
+}
+
+.weave-home button.weave-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.weave-home button.weave-search-clear:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-search-clear svg {
+  width: 11px;
+  height: 11px;
+}
+
+.weave-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weave-home button.weave-cta-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: none;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease;
+}
+
+.weave-home button.weave-cta-btn:hover {
+  background: var(--interactive-accent-hover);
+}
+
+.weave-btn-ico {
+  display: inline-flex;
+}
+
+.weave-btn-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-home button.weave-square-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.weave-home button.weave-square-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-square-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── 自定义模块折叠栏 ── */
+.weave-customizer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 75%, transparent);
+  background: var(--background-primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+}
+
+.weave-customizer-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.weave-customizer-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+
+.weave-home button.weave-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: 12px;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.weave-home button.weave-toggle-chip.is-active {
+  border-color: color-mix(in srgb, var(--interactive-accent) 42%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 11%, var(--background-primary));
+  color: var(--text-accent);
+  font-weight: 500;
+}
+
+.weave-toggle-ico {
+  display: inline-flex;
+}
+
+.weave-toggle-ico svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ── 顶部视觉小组件行（时钟日历 + 活跃热力图） ── */
+.weave-widget-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 14px;
+  align-items: stretch;
+}
+
+.weave-widget-row.is-single {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 820px) {
+  .weave-widget-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.weave-bento-card {
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 72%, transparent);
+  background: var(--background-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 4px 16px rgba(0, 0, 0, 0.025);
+  overflow: hidden;
+}
+
+/* 时钟 + 迷你月历 */
+.weave-clock-cal-card {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.85fr) minmax(220px, 1.15fr);
+  gap: 16px;
+  padding: 18px 20px;
+  align-items: center;
+}
+
+@media (max-width: 560px) {
+  .weave-clock-cal-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+.weave-clock-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding-right: 14px;
+  border-right: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
+}
+
+@media (max-width: 560px) {
+  .weave-clock-side {
+    border-right: none;
+    padding-right: 0;
+    padding-bottom: 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
+  }
+}
+
+.weave-clock-time-line {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.weave-clock-hm {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--text-normal);
+}
+
+.weave-clock-sec {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
+.weave-clock-date {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.weave-cal-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weave-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.weave-home button.weave-cal-month-btn {
+  padding: 2px 6px;
+  height: auto;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.weave-home button.weave-cal-month-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.weave-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.weave-home button.weave-cal-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-home button.weave-cal-arrow:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-cal-arrow svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  text-align: center;
+}
+
+.weave-cal-wd {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-faint);
+  padding-bottom: 3px;
+}
+
+.weave-cal-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 25px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-normal);
+  user-select: none;
+}
+
+.weave-cal-day.is-out {
+  color: var(--text-faint);
+  opacity: 0.45;
+}
+
+.weave-cal-day.is-today {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.weave-cal-dot {
+  position: absolute;
+  bottom: 2px;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+}
+
+.weave-cal-day.is-today .weave-cal-dot {
+  background: var(--text-on-accent);
+}
+
+/* 活跃热力图卡片 */
+.weave-heatmap-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 18px 14px;
+  gap: 10px;
+}
+
+.weave-hm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.weave-hm-stat {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.weave-hm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: hidden;
+  padding: 2px;
+}
+
+.weave-hm-months {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-faint);
+  line-height: 1.2;
+}
+
+.weave-hm-month {
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.weave-hm-month.is-end {
+  justify-self: end;
+}
+
+.weave-hm-grid {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.weave-hm-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.weave-hm-cell {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--background-modifier-border) 50%, var(--background-secondary));
+  transition: box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.weave-hm-cell:not(.is-future):not(.is-legend):hover {
+  box-shadow: inset 0 0 0 1.5px var(--text-muted);
+}
+
+.weave-hm-cell.is-future {
+  opacity: 0.22;
+}
+
+.weave-hm-cell.is-lv-1 {
+  background: color-mix(in srgb, var(--interactive-accent) 26%, var(--background-secondary));
+}
+
+.weave-hm-cell.is-lv-2 {
+  background: color-mix(in srgb, var(--interactive-accent) 50%, var(--background-secondary));
+}
+
+.weave-hm-cell.is-lv-3 {
+  background: color-mix(in srgb, var(--interactive-accent) 76%, var(--background-secondary));
+}
+
+.weave-hm-cell.is-lv-4 {
+  background: var(--interactive-accent);
+}
+
+.weave-hm-cell.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+}
+
+.weave-hm-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.weave-hm-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.weave-hm-cell.is-legend {
+  width: 10px;
+  height: 10px;
+  display: inline-block;
+}
+
+/* ── 主内容 Bento 网格 ── */
+.weave-bento-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.58fr) minmax(260px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.weave-bento-grid.is-single {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 840px) {
+  .weave-bento-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.weave-bento-main,
+.weave-bento-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.weave-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px 11px;
+  border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
+}
+
+.weave-card-head-left,
+.weave-card-head-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.weave-card-ico {
+  display: inline-flex;
+  color: var(--weave-tone, var(--text-muted));
+}
+
+.weave-card-ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+.weave-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.weave-card-count {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+}
+
+.weave-home button.weave-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-home button.weave-link-btn:hover {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+
+.weave-link-ico {
+  display: inline-flex;
+}
+
+.weave-link-ico svg {
+  width: 12px;
+  height: 12px;
+}
+
+.weave-card-foot {
+  display: flex;
+  justify-content: center;
+  padding: 8px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 55%, transparent);
+}
+
+.weave-mini-seg {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--background-secondary);
+}
+
+.weave-home button.weave-mini-seg-btn {
+  height: 21px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-home button.weave-mini-seg-btn.is-active {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.weave-mini-empty {
+  padding: 16px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.weave-inline-link {
+  color: var(--text-accent);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.weave-inline-link:hover {
+  text-decoration: underline;
+}
+
+/* 总览工作台 2 列小卡 */
+.weave-wb-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+}
+
+@media (max-width: 600px) {
+  .weave-wb-mini-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ── 右侧栏：极简快捷指令 / 分类 / 最近 ── */
+.weave-cmd-card {
+  padding: 10px 12px;
+}
+
+.weave-cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.weave-home button.weave-cmd-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 31px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
+  background: color-mix(in srgb, var(--background-secondary) 55%, var(--background-primary));
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.weave-home button.weave-cmd-pill:hover {
+  color: var(--text-normal);
+  background: var(--background-primary);
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+}
+
+.weave-home button.weave-cmd-pill.is-accent {
+  border-color: color-mix(in srgb, var(--interactive-accent) 36%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+  color: var(--text-accent);
+}
+
+.weave-cmd-ico {
+  display: inline-flex;
+  opacity: 0.8;
+}
+
+.weave-cmd-ico svg {
+  width: 12px;
+  height: 12px;
+}
+
+.weave-cmd-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  color: var(--text-accent);
+}
+
+/* 分类 2 列紧凑瓷砖 */
+.weave-cat-bento {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  padding: 12px 14px 14px;
+}
+
+.weave-home button.weave-cat-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  height: auto;
+  text-align: left;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+  background: color-mix(in srgb, var(--background-secondary) 45%, var(--background-primary));
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.weave-home button.weave-cat-tile:hover {
+  background: var(--background-primary);
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+}
+
+.weave-cat-tile-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  flex-shrink: 0;
+  color: var(--weave-tone);
+  background: color-mix(in srgb, var(--weave-tone) 12%, transparent);
+}
+
+.weave-cat-tile-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-cat-tile-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-cat-tile-cnt {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+/* 最近 */
+.weave-recent-list {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 8px 10px;
+}
+
+.weave-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  text-decoration: none;
+  color: var(--text-normal);
+  transition: background 0.12s ease;
+}
+
+.weave-recent-row:hover {
+  background: var(--background-secondary);
+  color: var(--text-accent);
+  text-decoration: none;
+}
+
+.weave-recent-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--weave-tone);
+}
+
+.weave-recent-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-recent-date {
+  font-size: 11px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+/* ── 列表行 ── */
+.weave-media-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.weave-media-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 55%, transparent);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.weave-media-row:first-child {
+  border-top: none;
+}
+
+.weave-media-row:hover {
+  background: color-mix(in srgb, var(--background-secondary) 65%, transparent);
+}
+
+.weave-row-thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
+}
+
+.weave-row-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.weave-row-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  color: var(--weave-tone);
+  background: color-mix(in srgb, var(--weave-tone) 10%, transparent);
+}
+
+.weave-row-ico svg {
+  width: 17px;
+  height: 17px;
+}
+
+.weave-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.weave-row-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.weave-row-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-normal);
+  line-height: 1.35;
+}
+
+.weave-media-row:hover .weave-row-title {
+  color: var(--text-accent);
+}
+
+.weave-row-desc {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+}
+
+.weave-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.weave-row-tag {
+  color: var(--text-muted);
+}
+
+.weave-row-ops {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* ── 卡片网格（有图展封面，无图做精致纯排版卡） ── */
+.weave-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.weave-note-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 13px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 75%, transparent);
+  background: var(--background-primary);
+  overflow: hidden;
+  cursor: pointer;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.weave-note-card.is-text-only {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--interactive-accent) 4%, var(--background-primary)) 0%,
+    var(--background-primary) 42%
+  );
+}
+
+.weave-note-card:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+}
+
+.weave-card-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 50%, transparent);
+}
+
+.weave-note-card.is-compact .weave-card-cover {
+  aspect-ratio: 16 / 9;
+}
+
+.weave-card-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.28s ease;
+}
+
+.weave-note-card:hover .weave-card-cover-img {
+  transform: scale(1.04);
+}
+
+.weave-cover-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.weave-cover-badge.is-learn {
+  background: color-mix(in srgb, var(--interactive-accent) 13%, var(--background-primary));
+  color: var(--text-accent);
+}
+
+.weave-cover-badge.is-warn {
+  background: color-mix(in srgb, var(--color-orange, #f59e0b) 15%, var(--background-primary));
+  color: var(--text-normal);
+}
+
+.weave-cover-badge.is-purple {
+  background: color-mix(in srgb, var(--color-purple, #8b5cf6) 15%, var(--background-primary));
+  color: var(--text-normal);
+}
+
+.weave-cover-badge.is-green {
+  background: color-mix(in srgb, var(--color-green, #22c55e) 15%, var(--background-primary));
+  color: var(--text-normal);
+}
+
+.weave-cover-badge.is-muted {
+  background: color-mix(in srgb, var(--text-muted) 12%, var(--background-primary));
+  color: var(--text-muted);
+}
+
+.weave-note-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 13px 14px 10px;
+}
+
+.weave-text-card-top {
+  display: flex;
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.weave-note-card-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--text-normal);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.weave-note-card:hover .weave-note-card-title {
+  color: var(--text-accent);
+}
+
+.weave-note-card-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.weave-note-card.is-text-only .weave-note-card-desc {
+  -webkit-line-clamp: 4;
+}
+
+.weave-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.weave-card-tag {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--background-secondary);
+}
+
+.weave-note-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 45%, transparent);
+}
+
+.weave-card-foot-meta {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.weave-card-foot-ops {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── 状态徽章与操作按钮 ── */
+.weave-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.weave-tag-pill.is-learn {
+  background: color-mix(in srgb, var(--interactive-accent) 13%, transparent);
+  color: var(--text-accent);
+}
+
+.weave-tag-pill.is-warn {
+  background: color-mix(in srgb, var(--color-orange, #f59e0b) 15%, transparent);
+  color: var(--text-normal);
+}
+
+.weave-tag-pill.is-purple {
+  background: color-mix(in srgb, var(--color-purple, #8b5cf6) 15%, transparent);
+  color: var(--text-normal);
+}
+
+.weave-tag-pill.is-green {
+  background: color-mix(in srgb, var(--color-green, #22c55e) 15%, transparent);
+  color: var(--text-normal);
+}
+
+.weave-tag-pill.is-muted {
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.weave-home button.weave-act-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.weave-home button.weave-act-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-home button.weave-act-btn.is-primary {
+  border-color: color-mix(in srgb, var(--interactive-accent) 34%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 10%, transparent);
+  color: var(--text-accent);
+}
+
+.weave-home button.weave-act-btn.is-primary:hover {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.weave-act-ico {
+  display: inline-flex;
+}
+
+.weave-act-ico svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ── 工具栏 / 筛选芯片 / 空态 ── */
+.weave-toolbar,
+.weave-section-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.weave-section-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.weave-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weave-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.weave-home button.weave-chip {
+  height: 27px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-home button.weave-chip:hover {
+  color: var(--text-normal);
+  background: var(--background-secondary);
+}
+
+.weave-home button.weave-chip.is-active {
+  background: var(--text-normal);
+  border-color: var(--text-normal);
+  color: var(--background-primary);
+}
+
+.weave-home button.weave-subtle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-home button.weave-subtle-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-secondary);
+}
+
+.weave-layout-toggle {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+
+.weave-home button.weave-layout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 23px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-home button.weave-layout-btn:hover {
+  color: var(--text-normal);
+}
+
+.weave-home button.weave-layout-btn.is-active {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.weave-layout-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 20px;
+  text-align: center;
+  border-radius: 13px;
+  border: 1px dashed var(--background-modifier-border);
+}
+
+.weave-empty-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  color: var(--text-faint);
+}
+
+.weave-empty-ico svg {
+  width: 18px;
+  height: 18px;
+}
+
+.weave-empty-text {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* ══════════════════════════════════════════════════
+   5. 任务待办与长期规划（Plans & Tasks）
+   ══════════════════════════════════════════════════ */
+.weave-modal-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.weave-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.weave-modal-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.weave-modal-block {
+  margin-bottom: 12px;
+}
+
+.weave-modal-text,
+.weave-modal-textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.weave-modal-textarea {
+  resize: vertical;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 6px 8px;
+}
+
+.weave-modal-date {
+  height: 30px;
+  padding: 0 8px !important;
+  box-sizing: border-box;
+}
+
+.weave-modal-date::-webkit-calendar-picker-indicator,
+.weave-task-date-input::-webkit-calendar-picker-indicator {
+  position: static !important;
+  inset: auto !important;
+  margin-left: 4px;
+  padding: 0;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.weave-cal-dot.is-due {
+  background: var(--color-orange, #f59e0b);
+}
+
+.weave-task-quick-add {
+  padding: 10px 14px 4px;
+}
+
+.weave-task-add-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--background-modifier-border) !important;
+  background: color-mix(in srgb, var(--background-secondary) 65%, var(--background-primary)) !important;
+  font-size: 12.5px;
+  box-shadow: none !important;
+}
+
+.weave-task-add-input:focus {
+  background: var(--background-primary) !important;
+  border-color: var(--interactive-accent) !important;
+}
+
+.weave-task-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--background-modifier-border) 60%, transparent);
+}
+
+.weave-task-composer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.weave-home button.weave-mini-tag-btn {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.weave-home button.weave-mini-tag-btn.is-active {
+  border-color: color-mix(in srgb, var(--color-orange, #f59e0b) 45%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--color-orange, #f59e0b) 12%, transparent);
+  color: var(--text-normal);
+  font-weight: 500;
+}
+
+.weave-date-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: auto;
+}
+
+.weave-date-pill-wrap.is-modal {
+  width: 100%;
+  margin-right: 0;
+}
+
+.weave-date-native-hidden {
+  position: absolute !important;
+  left: 0;
+  top: 0;
+  width: 100% !important;
+  height: 100% !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.weave-home button.weave-date-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.weave-home button.weave-date-pill-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-secondary);
+}
+
+.weave-home button.weave-date-pill-btn.has-value {
+  border-color: color-mix(in srgb, var(--interactive-accent) 36%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 9%, transparent);
+  color: var(--text-accent);
+  font-weight: 500;
+}
+
+.weave-new-note-modal button.weave-modal-date-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.weave-new-note-modal button.weave-modal-date-btn.has-value {
+  color: var(--text-normal);
+}
+
+.weave-home button.weave-date-clear-btn,
+.weave-new-note-modal button.weave-date-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.weave-home button.weave-date-clear-btn:hover,
+.weave-new-note-modal button.weave-date-clear-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-date-clear-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.weave-tasks-sections {
+  padding: 6px 0 10px;
+}
+
+.weave-task-sec {
+  padding: 8px 0 4px;
+}
+
+.weave-task-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px 4px;
+}
+
+.weave-task-sec-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.weave-task-empty {
+  padding: 6px 14px 8px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.weave-task-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 8px 8px;
+}
+
+.weave-task-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  transition: background 0.12s ease;
+}
+
+.weave-task-row:hover {
+  background: color-mix(in srgb, var(--background-secondary) 70%, transparent);
+}
+
+.weave-home button.weave-task-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1.5px solid color-mix(in srgb, var(--text-faint) 75%, var(--background-modifier-border));
+  background: transparent;
+  color: var(--text-on-accent);
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.weave-home button.weave-task-check:hover {
+  border-color: var(--interactive-accent);
+}
+
+.weave-home button.weave-task-check.is-checked {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+}
+
+.weave-task-check svg {
+  width: 11px;
+  height: 11px;
+}
+
+.weave-task-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.weave-task-text {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-normal);
+  word-break: break-word;
+}
+
+.weave-task-row.is-done .weave-task-text,
+.weave-plan-ms-row.is-done .weave-task-text {
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+
+.weave-task-due {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.weave-task-due.is-overdue {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 14%, transparent);
+  color: var(--color-red, #ef4444);
+  font-weight: 500;
+}
+
+.weave-home button.weave-task-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0.3;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.weave-task-row:hover .weave-task-star,
+.weave-plan-ms-row:hover .weave-task-star,
+.weave-plan-mini-item:hover .weave-task-star,
+.weave-home button.weave-task-star.is-active {
+  opacity: 1;
+}
+
+.weave-home button.weave-task-star.is-active {
+  color: var(--color-orange, #f59e0b);
+}
+
+.weave-home button.weave-task-star:hover {
+  background: var(--background-modifier-hover);
+  color: var(--color-orange, #f59e0b);
+}
+
+.weave-task-star svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-task-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 120px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--color-purple, #8b5cf6) 13%, transparent);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.weave-task-plan-badge:hover {
+  color: var(--text-accent);
+  text-decoration: none;
+}
+
+.weave-done-details {
+  margin: 6px 14px 2px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 55%, transparent);
+}
+
+.weave-done-details > summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-faint);
+  margin-bottom: 4px;
+}
+
+/* 长期规划卡片与细进度条 */
+.weave-plan-mini-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 10px;
+  gap: 6px;
+}
+
+.weave-plan-mini-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+  background: color-mix(in srgb, var(--background-secondary) 40%, var(--background-primary));
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.weave-plan-mini-item:hover {
+  background: var(--background-primary);
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+}
+
+.weave-plan-mini-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.weave-plan-mini-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-plan-mini-name:hover {
+  color: var(--text-accent);
+  text-decoration: underline;
+}
+
+.weave-plan-mini-pct {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.weave-plan-mini-next {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--background-modifier-border) 70%, var(--background-secondary));
+  overflow: hidden;
+}
+
+.weave-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  transition: width 0.22s ease;
+}
+
+.weave-plans-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 820px) {
+  .weave-plans-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.weave-plans-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.weave-plan-wall {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.weave-plan-card {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.weave-plan-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.weave-plan-card-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-normal);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.weave-plan-card-title:hover {
+  color: var(--text-accent);
+  text-decoration: underline;
+}
+
+.weave-plan-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weave-plan-target {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.weave-plan-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.weave-plan-prog-txt {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.weave-plan-ms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.weave-home button.weave-task-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.weave-task-row:hover .weave-task-del,
+.weave-plan-ms-row:hover .weave-task-del {
+  opacity: 1;
+}
+
+.weave-home button.weave-task-del:hover {
+  color: var(--text-error);
+  background: var(--background-modifier-hover);
+}
+
+.weave-task-del svg {
+  width: 12px;
+  height: 12px;
+}
+
+.weave-plan-mini-next-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.weave-home button.weave-plan-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: none;
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.12s ease;
+}
+
+.weave-home button.weave-plan-pill:hover {
+  opacity: 0.82;
+}
+
+.weave-home button.weave-plan-pill.is-purple {
+  background: color-mix(in srgb, var(--color-purple, #8b5cf6) 15%, transparent);
+  color: var(--text-normal);
+}
+
+.weave-home button.weave-plan-pill.is-learn {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  color: var(--text-accent);
+}
+
+.weave-home button.weave-plan-pill.is-green {
+  background: color-mix(in srgb, var(--color-green, #22c55e) 16%, transparent);
+  color: var(--text-normal);
+}
+
+.weave-home button.weave-plan-pill.is-muted {
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.weave-plan-goal {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin-top: -4px;
+}
+
+.weave-plan-ms-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  border-radius: 6px;
+  transition: background 0.12s ease;
+}
+
+.weave-plan-ms-row.is-parent .weave-task-text {
+  font-weight: 500;
+}
+
+.weave-plan-ms-row.is-subtask {
+  padding-left: 9px;
+  border-left: 1.5px solid color-mix(in srgb, var(--background-modifier-border) 85%, transparent);
+  border-radius: 0 6px 6px 0;
+}
+
+.weave-plan-ms-row.is-subtask .weave-task-text {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.weave-plan-ms-row.is-subtask:not(.is-done) .weave-task-text {
+  color: var(--text-normal);
+}
+
+.weave-plan-ms-row:hover {
+  background: color-mix(in srgb, var(--background-secondary) 65%, transparent);
+}
+
+.weave-plan-ms-row .weave-task-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.weave-plan-sub-cnt {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  flex-shrink: 0;
+}
+
+.weave-home button.weave-task-sub-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0.32;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.weave-home button.weave-plan-fold-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin-left: -2px;
+  margin-right: -2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-faint);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.weave-home button.weave-plan-fold-btn:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-plan-fold-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.weave-inline-edit-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px !important;
+  border-radius: 5px !important;
+  border: 1px solid var(--interactive-accent) !important;
+  background: var(--background-primary) !important;
+  font-size: 13px;
+  color: var(--text-normal);
+  box-shadow: none !important;
+}
+
+.weave-plan-ms-row:hover .weave-task-sub-add,
+.weave-home button.weave-task-sub-add.is-active {
+  opacity: 1;
+}
+
+.weave-home button.weave-task-sub-add:hover,
+.weave-home button.weave-task-sub-add.is-active {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+
+.weave-task-sub-add svg {
+  width: 12px;
+  height: 12px;
+}
+
+.weave-plan-sub-add-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0 2px 9px;
+  border-left: 1.5px solid color-mix(in srgb, var(--interactive-accent) 45%, transparent);
+}
+
+.weave-plan-sub-input {
+  flex: 1;
+  min-width: 0;
+  height: 27px;
+  padding: 0 8px !important;
+  border-radius: 7px !important;
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 55%, var(--background-modifier-border)) !important;
+  background: var(--background-primary) !important;
+  font-size: 12px;
+  color: var(--text-normal);
+  box-shadow: none !important;
+}
+
+.weave-home button.weave-plan-sub-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.weave-home button.weave-plan-sub-cancel:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-plan-sub-cancel svg {
+  width: 12px;
+  height: 12px;
+}
+
+.weave-plan-done-box {
+  padding-top: 4px;
+}
+
+.weave-plan-done-box > summary {
+  cursor: pointer;
+  font-size: 11.5px;
+  color: var(--text-faint);
+  margin-bottom: 4px;
+  user-select: none;
+}
+
+.weave-plan-add-row {
+  padding-top: 2px;
+}
+
+.weave-plan-add-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px !important;
+  border-radius: 8px !important;
+  border: 1px dashed color-mix(in srgb, var(--background-modifier-border) 90%, transparent) !important;
+  background: transparent !important;
+  font-size: 12px;
+  color: var(--text-normal);
+  box-shadow: none !important;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.weave-plan-add-input:focus {
+  border-style: solid !important;
+  border-color: var(--interactive-accent) !important;
+  background: color-mix(in srgb, var(--background-secondary) 45%, var(--background-primary)) !important;
+}
+
+.weave-plan-add-input::placeholder {
+  color: var(--text-faint);
+}
+
