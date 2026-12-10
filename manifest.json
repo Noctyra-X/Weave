@@ -1,0 +1,10 @@
+{
+  "id": "weave-workspace",
+  "name": "Weave Workspace",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Bento dashboard, tasks and nested long-term plans, and Inbox/Workbench/Notes workflow with shared Config.md sync.",
+  "author": "Noctyra-X",
+  "authorUrl": "https://github.com/Noctyra-X",
+  "isDesktopOnly": false
+}

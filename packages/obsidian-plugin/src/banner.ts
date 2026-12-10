@@ -61,49 +61,34 @@ export function renderBanner(
   removeBanner(view);
   if (!file || !ctx) return;
 
-  const contentEl = view.containerEl.querySelector('.view-content');
+  const contentEl = view.containerEl.querySelector<HTMLElement>('.view-content');
   if (!contentEl) return;
 
-  const fab = document.createElement('div');
-  fab.className = FAB_CLASS;
+  const fab = contentEl.createDiv({ cls: FAB_CLASS });
 
   // 状态小圆点 + 极简标签
   const meta = statusMeta(ctx);
-  const statusEl = document.createElement('span');
-  statusEl.className = 'weave-fab-status';
-
-  const dot = document.createElement('span');
-  dot.className = `weave-fab-dot is-tone-${meta.tone}`;
-  statusEl.appendChild(dot);
-
-  const label = document.createElement('span');
-  label.textContent = meta.text;
-  statusEl.appendChild(label);
+  const statusEl = fab.createSpan({ cls: 'weave-fab-status' });
+  statusEl.createSpan({ cls: `weave-fab-dot is-tone-${meta.tone}` });
+  statusEl.createSpan({ text: meta.text });
 
   if (ctx.zone === 'inbox' && ctx.status !== 'ready' && ctx.aiRecommend) {
     const recText = ctx.aiRecommend === 'learn' ? 'AI 推荐学' : 'AI 建议跳过';
-    statusEl.title = ctx.aiReason ? `${recText}：${ctx.aiReason}` : recText;
+    statusEl.setAttr('title', ctx.aiReason ? `${recText}：${ctx.aiReason}` : recText);
   }
-  fab.appendChild(statusEl);
 
-  const divider = document.createElement('span');
-  divider.className = 'weave-fab-sep';
-  fab.appendChild(divider);
+  fab.createSpan({ cls: 'weave-fab-sep' });
 
   // 紧凑单色 Lucide 按钮
   for (const spec of buttonsFor(ctx)) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = spec.primary ? 'weave-fab-btn is-primary' : 'weave-fab-btn';
+    const btn = fab.createEl('button', {
+      type: 'button',
+      cls: spec.primary ? 'weave-fab-btn is-primary' : 'weave-fab-btn',
+    });
 
-    const ico = document.createElement('span');
-    ico.className = 'weave-fab-ico';
+    const ico = btn.createSpan({ cls: 'weave-fab-ico' });
     setIcon(ico, spec.icon);
-    btn.appendChild(ico);
-
-    const text = document.createElement('span');
-    text.textContent = spec.label;
-    btn.appendChild(text);
+    btn.createSpan({ text: spec.label });
 
     btn.addEventListener('click', (evt) => {
       evt.preventDefault();
@@ -113,8 +98,5 @@ export function renderBanner(
         btn.disabled = false;
       });
     });
-    fab.appendChild(btn);
   }
-
-  contentEl.appendChild(fab);
 }

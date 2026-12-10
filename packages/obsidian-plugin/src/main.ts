@@ -228,7 +228,7 @@ export default class WeavePlugin extends Plugin {
   private registerCommands(): void {
     this.addCommand({
       id: 'start-learning',
-      name: 'Weave: 开始学习（设为 learning 并移入 Workbench）',
+      name: '开始学习（设为 learning 并移入 Workbench）',
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
         const file = view?.file ?? null;
@@ -245,7 +245,7 @@ export default class WeavePlugin extends Plugin {
 
     this.addCommand({
       id: 'mark-ready',
-      name: 'Weave: 标记待入库（设为 ready）',
+      name: '标记待入库（设为 ready）',
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
         const file = view?.file ?? null;
@@ -260,7 +260,7 @@ export default class WeavePlugin extends Plugin {
 
     this.addCommand({
       id: 'revert-status',
-      name: 'Weave: 撤回待入库状态',
+      name: '撤回待入库状态',
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(MarkdownView);
         const file = view?.file ?? null;
@@ -275,19 +275,19 @@ export default class WeavePlugin extends Plugin {
 
     this.addCommand({
       id: 'new-workbench-note',
-      name: 'Weave: 新建手写笔记（Workbench）',
+      name: '新建手写笔记（Workbench）',
       callback: () => this.openNewNoteModal(),
     });
 
     this.addCommand({
       id: 'new-plan-note',
-      name: 'Weave: 新建长期规划（Assets/Plans）',
+      name: '新建长期规划（Assets/Plans）',
       callback: () => this.openNewPlanModal(),
     });
 
     this.addCommand({
       id: 'open-tasks',
-      name: 'Weave: 打开待办清单（Tasks.md）',
+      name: '打开待办清单（Tasks.md）',
       callback: () => {
         void this.openTasksFile();
       },
@@ -295,7 +295,7 @@ export default class WeavePlugin extends Plugin {
 
     this.addCommand({
       id: 'open-dashboard',
-      name: 'Weave: 打开 Weave 工作台',
+      name: '打开工作台主页',
       callback: () => {
         void this.activateHomeView();
       },
@@ -303,7 +303,7 @@ export default class WeavePlugin extends Plugin {
 
     this.addCommand({
       id: 'open-home',
-      name: 'Weave: 打开 Home.md',
+      name: '打开 Home.md',
       callback: () => {
         void this.openMarkdownHome();
       },

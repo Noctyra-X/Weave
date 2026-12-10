@@ -1,9 +1,10 @@
 {
   "id": "weave-workspace",
-  "name": "Weave 工作台",
+  "name": "Weave Workspace",
   "version": "0.1.0",
   "minAppVersion": "1.5.0",
-  "description": "Weave（思纬）工作台：Bento 主页、Inbox/Workbench 笔记一键流转（开始学习 / 待入库 / 撤回）、共享配置同步与状态栏待处理计数。",
-  "author": "Weave",
+  "description": "Bento dashboard, tasks and nested long-term plans, and Inbox/Workbench/Notes workflow with shared Config.md sync.",
+  "author": "Noctyra-X",
+  "authorUrl": "https://github.com/Noctyra-X",
   "isDesktopOnly": false
 }

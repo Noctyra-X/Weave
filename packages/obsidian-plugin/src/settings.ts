@@ -20,10 +20,10 @@ export class WeaveSettingTab extends PluginSettingTab {
     containerEl.empty();
     containerEl.addClass('weave-settings');
 
-    // 顶部极简标题栏
+    // 顶部极简配置状态栏（遵循 Obsidian 插件规范，不在设置页顶部重复 h2 插件名）
     const header = containerEl.createDiv({ cls: 'weave-settings-header' });
     const titleWrap = header.createDiv();
-    titleWrap.createEl('h2', { text: 'Weave（思纬）', cls: 'weave-settings-title' });
+    titleWrap.createDiv({ text: '共享配置与工作台设置', cls: 'weave-settings-title' });
     titleWrap.createEl('div', {
       text: this.plugin.hasConfigNote()
         ? `共享配置自动写入 ${this.plugin.settings.configNotePath}`

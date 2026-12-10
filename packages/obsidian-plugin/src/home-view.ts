@@ -1519,7 +1519,7 @@ export class WeaveHomeView extends ItemView {
       const parent = textEl.parentElement;
       if (!parent) return;
 
-      const input = document.createElement('input');
+      const input = parent.doc.createElement('input');
       input.type = 'text';
       input.value = currentText;
       input.className = 'weave-inline-edit-input';
