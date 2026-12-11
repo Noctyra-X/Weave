@@ -1060,6 +1060,7 @@ export interface PlanItem {
   status: PlanStatus;
   horizon: PlanHorizon;
   targetDate: string;
+  order: number | null;
   goal: string;
   doneCount: number;
   totalCount: number;
@@ -1718,6 +1719,7 @@ export function parsePlanNote(
   let inFm = false;
   let inGoalSec = false;
   let goal = '';
+  let fmOrderFromText: number | null = null;
   const indentStack: Array<{ indent: number; lineIndex: number }> = [];
 
   for (let i = 0; i < lines.length; i++) {
@@ -1727,7 +1729,12 @@ export function parsePlanNote(
       continue;
     }
     if (inFm) {
-      if (line.trim() === '---') inFm = false;
+      if (line.trim() === '---') {
+        inFm = false;
+      } else {
+        const om = line.match(/^order:\s*(-?\d+(?:\.\d+)?)\s*$/);
+        if (om) fmOrderFromText = Number(om[1]);
+      }
       continue;
     }
     const trimmed = line.trim();
@@ -1795,12 +1802,23 @@ export function parsePlanNote(
   const doneCount = leaves.filter((x) => x.done).length;
   const percent = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : status === 'done' ? 100 : 0;
 
+  const rawFmOrder = fm?.order;
+  const order =
+    fmOrderFromText !== null && Number.isFinite(fmOrderFromText)
+      ? fmOrderFromText
+      : typeof rawFmOrder === 'number' && Number.isFinite(rawFmOrder)
+        ? rawFmOrder
+        : typeof rawFmOrder === 'string' && rawFmOrder.trim() !== '' && Number.isFinite(Number(rawFmOrder))
+          ? Number(rawFmOrder)
+          : null;
+
   return {
     path: filePath,
     basename,
     status,
     horizon,
     targetDate,
+    order,
     goal,
     doneCount,
     totalCount,
@@ -1808,6 +1826,39 @@ export function parsePlanNote(
     milestones,
     mtime,
   };
+}
+
+/** 按状态分组，组内优先按 frontmatter 的 order 升序，未设 order 的按修改时间倒序 */
+export function sortPlanItems(plans: PlanItem[]): PlanItem[] {
+  const statusOrder: Record<PlanStatus, number> = { active: 0, paused: 1, done: 2 };
+  return [...plans].sort((a, b) => {
+    const sDiff = statusOrder[a.status] - statusOrder[b.status];
+    if (sDiff !== 0) return sDiff;
+    const aHas = a.order !== null;
+    const bHas = b.order !== null;
+    if (aHas && bHas && a.order !== b.order) return (a.order as number) - (b.order as number);
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    return b.mtime - a.mtime;
+  });
+}
+
+/** 根据拖拽结果计算新的规划路径顺序列表 */
+export function computeReorderedPlanPaths(
+  orderedPaths: string[],
+  fromPath: string,
+  targetPath: string,
+  position: 'before' | 'after' = 'before',
+): string[] {
+  if (fromPath === targetPath) return orderedPaths;
+  const fromIdx = orderedPaths.indexOf(fromPath);
+  const targetIdx = orderedPaths.indexOf(targetPath);
+  if (fromIdx === -1 || targetIdx === -1) return orderedPaths;
+  const next = [...orderedPaths];
+  const [moved] = next.splice(fromIdx, 1);
+  const adjTarget = targetIdx > fromIdx ? targetIdx - 1 : targetIdx;
+  const insertAt = position === 'after' ? adjTarget + 1 : adjTarget;
+  next.splice(insertAt, 0, moved);
+  return next;
 }
 
 /** 渲染新建长期规划笔记（正文无重复 H1，可选填入目标与初始里程碑） */

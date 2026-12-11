@@ -2305,10 +2305,37 @@
 }
 
 .weave-plan-card {
+  position: relative;
+  overflow: visible;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: opacity 0.14s ease, border-color 0.14s ease;
+}
+
+.weave-plan-card.is-dragging {
+  opacity: 0.45;
+}
+
+.weave-plan-card.is-drop-before::before,
+.weave-plan-card.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 2.5px;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+}
+
+.weave-plan-card.is-drop-before::before {
+  top: -7px;
+}
+
+.weave-plan-card.is-drop-after::after {
+  bottom: -7px;
 }
 
 .weave-plan-card-head {
@@ -2317,6 +2344,75 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  cursor: grab;
+}
+
+.weave-plan-card-head:active {
+  cursor: grabbing;
+}
+
+.weave-plan-card-head-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.weave-plan-card-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 16px;
+  margin-left: -4px;
+  color: var(--text-faint);
+  opacity: 0.28;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.weave-plan-card:hover .weave-plan-card-grip {
+  opacity: 0.7;
+}
+
+.weave-plan-card-grip:hover {
+  opacity: 1 !important;
+  color: var(--text-muted);
+}
+
+.weave-plan-card-grip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-home button.weave-plan-del-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  opacity: 0.32;
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+.weave-plan-card:hover .weave-plan-del-btn {
+  opacity: 0.8;
+}
+
+.weave-home button.weave-plan-del-btn:hover {
+  opacity: 1;
+  color: var(--text-error);
+  background: var(--background-modifier-hover);
+}
+
+.weave-plan-del-btn svg {
+  width: 13px;
+  height: 13px;
 }
 
 .weave-plan-card-title {

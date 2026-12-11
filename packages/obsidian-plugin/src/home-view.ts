@@ -1,9 +1,10 @@
-import { ItemView, Notice, TFile, WorkspaceLeaf, setIcon } from 'obsidian';
+import { App, ItemView, Modal, Notice, TFile, WorkspaceLeaf, setIcon } from 'obsidian';
 import {
   buildActivityCounts,
   buildCalendarMonth,
   buildHeatmapWeeks,
   buildHomeModel,
+  computeReorderedPlanPaths,
   filterFiledItems,
   getRecentItems,
   isInFolder,
@@ -12,6 +13,7 @@ import {
   parseTasksMarkdown,
   pickFirstImageEmbed,
   searchHomeItems,
+  sortPlanItems,
   type CategoryRule,
   type HomeItem,
   type HomeModel,
@@ -113,6 +115,46 @@ function iconEl(parent: HTMLElement, name: string, cls = 'weave-ico'): HTMLEleme
   return span;
 }
 
+class ConfirmDeletePlanModal extends Modal {
+  private readonly planName: string;
+  private readonly milestoneCount: number;
+  private readonly onConfirm: () => Promise<void>;
+
+  constructor(app: App, planName: string, milestoneCount: number, onConfirm: () => Promise<void>) {
+    super(app);
+    this.planName = planName;
+    this.milestoneCount = milestoneCount;
+    this.onConfirm = onConfirm;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass('weave-new-note-modal');
+    contentEl.createEl('h3', { text: `删除规划「${this.planName}」？` });
+    contentEl.createEl('p', {
+      text: this.milestoneCount > 0
+        ? `该规划文件（含 ${this.milestoneCount} 条里程碑）将被移入回收站，可随时恢复。`
+        : '该规划文件将被移入回收站，可随时恢复。',
+      cls: 'weave-muted-note',
+    });
+
+    const footer = contentEl.createDiv({ cls: 'weave-modal-footer' });
+    const cancelBtn = footer.createEl('button', { type: 'button', text: '取消' });
+    const confirmBtn = footer.createEl('button', { type: 'button', text: '移入回收站', cls: 'mod-warning' });
+
+    cancelBtn.addEventListener('click', () => this.close());
+    confirmBtn.addEventListener('click', () => {
+      confirmBtn.disabled = true;
+      void this.onConfirm().finally(() => this.close());
+    });
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 export class WeaveHomeView extends ItemView {
   private readonly plugin: WeavePlugin;
   private activeTab: HomeTab = 'overview';
@@ -131,6 +173,7 @@ export class WeaveHomeView extends ItemView {
   private dragState:
     | { kind: 'task'; lineIndex: number }
     | { kind: 'milestone'; planPath: string; lineIndex: number }
+    | { kind: 'plan'; planPath: string }
     | null = null;
   private showCustomizer = false;
   private calYear = new Date().getFullYear();
@@ -244,9 +287,7 @@ export class WeaveHomeView extends ItemView {
       if (token !== this.renderToken) return;
       loadedPlans.push(parsePlanNote(pf.path, pf.basename, cache?.frontmatter, md, pf.stat.mtime));
     }
-    const statusOrder: Record<PlanStatus, number> = { active: 0, paused: 1, done: 2 };
-    loadedPlans.sort((a, b) => statusOrder[a.status] - statusOrder[b.status] || b.mtime - a.mtime);
-    this.plansList = loadedPlans;
+    this.plansList = sortPlanItems(loadedPlans);
 
     if (
       this.notesFilter !== 'ALL' &&
@@ -1144,8 +1185,9 @@ export class WeaveHomeView extends ItemView {
     }
 
     const wall = rightCol.createDiv({ cls: 'weave-plan-wall' });
+    const orderedPlanPaths = this.plansList.map((p) => p.path);
     for (const plan of visiblePlans) {
-      this.renderPlanCard(wall, plan);
+      this.renderPlanCard(wall, plan, orderedPlanPaths);
     }
   }
 
@@ -1304,11 +1346,65 @@ export class WeaveHomeView extends ItemView {
     });
   }
 
-  private renderPlanCard(parent: HTMLElement, plan: PlanItem): void {
+  private renderPlanCard(parent: HTMLElement, plan: PlanItem, orderedPlanPaths: string[]): void {
     const card = parent.createDiv({ cls: 'weave-bento-card weave-plan-card' });
 
     const head = card.createDiv({ cls: 'weave-plan-card-head' });
-    const titleLink = head.createEl('a', {
+    head.draggable = true;
+    head.addEventListener('dragstart', (evt) => {
+      this.dragState = { kind: 'plan', planPath: plan.path };
+      card.addClass('is-dragging');
+      if (evt.dataTransfer) {
+        evt.dataTransfer.effectAllowed = 'move';
+        evt.dataTransfer.setData('text/plain', plan.path);
+        evt.dataTransfer.setDragImage(card, 24, 20);
+      }
+    });
+    head.addEventListener('dragend', () => {
+      this.dragState = null;
+      card.removeClass('is-dragging');
+      this.bodyEl?.querySelectorAll('.weave-plan-card.is-drop-before, .weave-plan-card.is-drop-after').forEach((el) => {
+        el.removeClass('is-drop-before');
+        el.removeClass('is-drop-after');
+      });
+    });
+
+    card.addEventListener('dragover', (evt) => {
+      if (this.dragState?.kind !== 'plan' || this.dragState.planPath === plan.path) return;
+      evt.preventDefault();
+      if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'move';
+      const rect = card.getBoundingClientRect();
+      const isBefore = evt.clientY < rect.top + rect.height / 2;
+      card.toggleClass('is-drop-before', isBefore);
+      card.toggleClass('is-drop-after', !isBefore);
+    });
+    card.addEventListener('dragleave', (evt) => {
+      const related = evt.relatedTarget as Node | null;
+      if (related && card.contains(related)) return;
+      card.removeClass('is-drop-before');
+      card.removeClass('is-drop-after');
+    });
+    card.addEventListener('drop', (evt) => {
+      if (this.dragState?.kind !== 'plan' || this.dragState.planPath === plan.path) return;
+      evt.preventDefault();
+      const fromPath = this.dragState.planPath;
+      this.dragState = null;
+      const rect = card.getBoundingClientRect();
+      const pos: 'before' | 'after' = evt.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+      card.removeClass('is-drop-before');
+      card.removeClass('is-drop-after');
+      const nextPaths = computeReorderedPlanPaths(orderedPlanPaths, fromPath, plan.path, pos);
+      void this.plugin.reorderPlans(nextPaths);
+    });
+
+    const headLeft = head.createDiv({ cls: 'weave-plan-card-head-left' });
+    const grip = headLeft.createSpan({
+      cls: 'weave-plan-card-grip',
+      attr: { title: '拖动标题栏调整规划顺序' },
+    });
+    setIcon(grip, 'grip-vertical');
+
+    const titleLink = headLeft.createEl('a', {
       text: plan.basename,
       href: plan.path,
       cls: 'weave-plan-card-title',
@@ -1357,6 +1453,19 @@ export class WeaveHomeView extends ItemView {
     if (plan.targetDate) {
       badges.createSpan({ text: plan.targetDate, cls: 'weave-plan-target' });
     }
+
+    const delPlanBtn = badges.createEl('button', {
+      type: 'button',
+      cls: 'weave-plan-del-btn',
+      attr: { title: '删除规划（移入回收站）' },
+    });
+    setIcon(delPlanBtn, 'trash-2');
+    delPlanBtn.addEventListener('click', (evt) => {
+      evt.stopPropagation();
+      new ConfirmDeletePlanModal(this.app, plan.basename, plan.milestones.length, () =>
+        this.plugin.deletePlanNote(plan.path),
+      ).open();
+    });
 
     if (plan.goal) {
       card.createDiv({ text: plan.goal, cls: 'weave-plan-goal' });
@@ -1531,10 +1640,16 @@ export class WeaveHomeView extends ItemView {
     row: HTMLElement,
     dragInfo: { kind: 'task'; lineIndex: number } | { kind: 'milestone'; planPath: string; lineIndex: number },
     canDrop: (
-      state: { kind: 'task'; lineIndex: number } | { kind: 'milestone'; planPath: string; lineIndex: number },
+      state:
+        | { kind: 'task'; lineIndex: number }
+        | { kind: 'milestone'; planPath: string; lineIndex: number }
+        | { kind: 'plan'; planPath: string },
     ) => boolean,
     onDrop: (
-      state: { kind: 'task'; lineIndex: number } | { kind: 'milestone'; planPath: string; lineIndex: number },
+      state:
+        | { kind: 'task'; lineIndex: number }
+        | { kind: 'milestone'; planPath: string; lineIndex: number }
+        | { kind: 'plan'; planPath: string },
       position: 'before' | 'after',
     ) => void,
   ): void {

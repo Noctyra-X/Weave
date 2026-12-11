@@ -223,7 +223,12 @@ export default class WeavePlugin extends Plugin {
         this.scheduleRefresh();
       }),
     );
-    this.registerEvent(this.app.vault.on('delete', () => this.scheduleRefresh()));
+    this.registerEvent(
+      this.app.vault.on('delete', (file) => {
+        if (file && this.isRecentSelfWrite(file.path)) return;
+        this.scheduleRefresh();
+      }),
+    );
     this.registerEvent(this.app.vault.on('rename', () => this.scheduleRefresh()));
   }
 
@@ -641,6 +646,32 @@ export default class WeavePlugin extends Plugin {
       fm.updated = localDate();
     });
     this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async reorderPlans(orderedPaths: string[]): Promise<void> {
+    for (let i = 0; i < orderedPaths.length; i++) {
+      const file = this.app.vault.getAbstractFileByPath(orderedPaths[i]);
+      if (!(file instanceof TFile)) continue;
+      const nextOrder = i + 1;
+      const curOrder = this.app.metadataCache.getFileCache(file)?.frontmatter?.order;
+      if (curOrder === nextOrder) continue;
+      this.markSelfWrite(file.path);
+      await this.app.fileManager.processFrontMatter(file, (fm) => {
+        fm.order = nextOrder;
+      });
+      this.markSelfWrite(file.path);
+    }
+    await this.refreshHomeViewsNow();
+  }
+
+  async deletePlanNote(filePath: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    const name = file.basename;
+    this.markSelfWrite(file.path);
+    await this.app.fileManager.trashFile(file);
+    new Notice(`已将规划「${name}」移入回收站`);
     await this.refreshHomeViewsNow();
   }
 

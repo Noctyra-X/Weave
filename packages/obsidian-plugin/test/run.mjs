@@ -456,6 +456,21 @@ await test('Tasks & Plans：纯 Markdown 待办增改勾移与长期规划进度
   sp = core.parsePlanNote('Assets/Plans/排序.md', '排序', { status: 'active', horizon: 'quarter' }, sortPlanMd, 100);
   assert.deepEqual(sp.milestones.map((m) => m.text), ['Agent控制增强', '全面优化', '画布控制', '平台功能介绍']);
   assert.equal(sp.milestones[3].depth, 0);
+
+  // 规划卡片排序：按 frontmatter order 排序 & 拖拽重排路径计算
+  const planA = core.parsePlanNote('Assets/Plans/A.md', 'A', { status: 'active', order: 2 }, '---\norder: 2\n---\n', 300);
+  const planB = core.parsePlanNote('Assets/Plans/B.md', 'B', { status: 'active', order: 1 }, '---\norder: 1\n---\n', 100);
+  const planC = core.parsePlanNote('Assets/Plans/C.md', 'C', { status: 'active' }, '---\nstatus: active\n---\n', 500);
+  const sortedPlans = core.sortPlanItems([planA, planB, planC]);
+  assert.deepEqual(sortedPlans.map((p) => p.basename), ['B', 'A', 'C']);
+  assert.deepEqual(
+    core.computeReorderedPlanPaths(['B', 'A', 'C'], 'C', 'B', 'before'),
+    ['C', 'B', 'A'],
+  );
+  assert.deepEqual(
+    core.computeReorderedPlanPaths(['B', 'A', 'C'], 'B', 'A', 'after'),
+    ['A', 'B', 'C'],
+  );
 });
 
 console.log(`\n${passed} 通过，${failed} 失败`);
