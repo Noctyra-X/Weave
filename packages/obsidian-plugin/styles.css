@@ -2452,36 +2452,27 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 4px 3px 2px;
+  gap: 7px;
+  padding: 4px 6px 4px 16px;
   border-radius: 6px;
   transition: background 0.12s ease, opacity 0.12s ease;
 }
 
 .weave-task-row {
   position: relative;
+  padding-left: 16px;
 }
 
-.weave-plan-fold-slot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.weave-drag-handle,
-.weave-drag-spacer {
+.weave-drag-handle {
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 12px;
   height: 16px;
-  flex-shrink: 0;
-}
-
-.weave-drag-handle {
   color: var(--text-faint);
   opacity: 0;
   cursor: grab;
@@ -2541,7 +2532,7 @@
 }
 
 .weave-plan-ms-row.is-subtask {
-  padding-left: 6px;
+  padding-left: 16px;
   border-left: 1.5px solid color-mix(in srgb, var(--background-modifier-border) 85%, transparent);
   border-radius: 0 6px 6px 0;
 }
@@ -2564,14 +2555,37 @@
   min-width: 0;
 }
 
-.weave-plan-sub-cnt {
+.weave-home button.weave-plan-sub-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 19px;
+  padding: 0 6px 0 4px;
+  border: none;
+  border-radius: 999px;
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
-  padding: 0 6px;
-  border-radius: 999px;
   color: var(--text-muted);
   background: var(--background-secondary);
   flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.weave-home button.weave-plan-sub-pill:hover,
+.weave-home button.weave-plan-sub-pill.is-collapsed {
+  color: var(--text-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+.weave-plan-sub-pill-ico {
+  display: inline-flex;
+  align-items: center;
+}
+
+.weave-plan-sub-pill-ico svg {
+  width: 11px;
+  height: 11px;
 }
 
 .weave-home button.weave-task-sub-add {

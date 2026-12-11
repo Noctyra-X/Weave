@@ -1171,7 +1171,6 @@ export class WeaveHomeView extends ItemView {
 
   private renderFocusedMilestoneRow(parent: HTMLElement, plan: PlanItem, ms: PlanMilestone): void {
     const row = parent.createDiv({ cls: 'weave-task-row' });
-    row.createSpan({ cls: 'weave-drag-spacer' });
 
     const cb = row.createEl('button', {
       type: 'button',
@@ -1459,7 +1458,7 @@ export class WeaveHomeView extends ItemView {
     const focusKey = `plan-sub:${planPath}:${parentMs.lineIndex}`;
     const wrap = parent.createDiv({ cls: 'weave-plan-sub-add-row' });
     const level = Math.min(parentMs.depth + 1, 3);
-    wrap.style.marginLeft = `${level * 24}px`;
+    wrap.style.marginLeft = `${level * 22}px`;
 
     const input = wrap.createEl('input', {
       type: 'text',
@@ -1653,7 +1652,7 @@ export class WeaveHomeView extends ItemView {
       cls: `weave-plan-ms-row${ms.done ? ' is-done' : ''}${ms.depth > 0 ? ' is-subtask' : ''}${ms.hasChildren ? ' is-parent' : ''}`,
     });
     if (ms.depth > 0) {
-      row.style.marginLeft = `${Math.min(ms.depth, 3) * 24}px`;
+      row.style.marginLeft = `${Math.min(ms.depth, 3) * 22}px`;
     }
 
     if (!ms.done) {
@@ -1670,27 +1669,6 @@ export class WeaveHomeView extends ItemView {
           }
         },
       );
-    } else {
-      row.createSpan({ cls: 'weave-drag-spacer' });
-    }
-
-    // 统一预留固定宽度的折叠槽位，保证同级里程碑复选框严格垂直对齐，不会出现「平级看起来像子任务」的错觉
-    const foldSlot = row.createSpan({ cls: 'weave-plan-fold-slot' });
-    if (ms.hasChildren) {
-      const foldKey = `${planPath}::${ms.depth}::${ms.text}`;
-      const isCollapsed = this.collapsedMilestones.has(foldKey);
-      const foldBtn = foldSlot.createEl('button', {
-        type: 'button',
-        cls: 'weave-plan-fold-btn',
-        attr: { title: isCollapsed ? '展开子任务' : '收起子任务' },
-      });
-      setIcon(foldBtn, isCollapsed ? 'chevron-right' : 'chevron-down');
-      foldBtn.addEventListener('click', (evt) => {
-        evt.stopPropagation();
-        if (isCollapsed) this.collapsedMilestones.delete(foldKey);
-        else this.collapsedMilestones.add(foldKey);
-        this.renderBody();
-      });
     }
 
     const cb = row.createEl('button', {
@@ -1708,10 +1686,22 @@ export class WeaveHomeView extends ItemView {
       void this.plugin.renamePlanMilestone(planPath, ms.lineIndex, next);
     });
 
+    // 把折叠开关合并到子任务进度胶囊（▾ 0/2）里，左侧无需留空槽，同级复选框自然齐平
     if (ms.hasChildren && ms.childTotalCount > 0) {
-      row.createSpan({
-        text: `${ms.childDoneCount}/${ms.childTotalCount}`,
-        cls: 'weave-plan-sub-cnt',
+      const foldKey = `${planPath}::${ms.depth}::${ms.text}`;
+      const isCollapsed = this.collapsedMilestones.has(foldKey);
+      const foldPill = row.createEl('button', {
+        type: 'button',
+        cls: `weave-plan-sub-pill${isCollapsed ? ' is-collapsed' : ''}`,
+        attr: { title: isCollapsed ? '点击展开子任务' : '点击收起子任务' },
+      });
+      iconEl(foldPill, isCollapsed ? 'chevron-right' : 'chevron-down', 'weave-plan-sub-pill-ico');
+      foldPill.createSpan({ text: `${ms.childDoneCount}/${ms.childTotalCount}` });
+      foldPill.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        if (isCollapsed) this.collapsedMilestones.delete(foldKey);
+        else this.collapsedMilestones.add(foldKey);
+        this.renderBody();
       });
     }
 
