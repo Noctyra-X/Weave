@@ -472,6 +472,13 @@ await test('Tasks & Plans：纯 Markdown 待办增改勾移与长期规划进度
     core.computeReorderedPlanPaths(['B', 'A', 'C'], 'B', 'A', 'after'),
     ['A', 'B', 'C'],
   );
+
+  // 随手便签序列化与解析往返
+  const memoMd = core.serializeMemoMarkdown('灵感 1\n灵感 2', '2026-12-11');
+  assert.match(memoMd, /type: memo/);
+  assert.match(memoMd, /updated: 2026-12-11/);
+  assert.equal(core.parseMemoMarkdown(memoMd), '灵感 1\n灵感 2');
+  assert.equal(core.parseMemoMarkdown(core.serializeMemoMarkdown('', '2026-12-11')), '');
 });
 
 console.log(`\n${passed} 通过，${failed} 失败`);

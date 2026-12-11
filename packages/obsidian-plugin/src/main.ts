@@ -22,6 +22,7 @@ import {
   replaceCategoryRulesInMarkdown,
   resolveTargetPath,
   sanitizeTitle,
+  serializeMemoMarkdown,
   toggleMilestoneFocusInMarkdown,
   toggleMilestoneInMarkdown,
   toggleTaskInMarkdown,
@@ -301,6 +302,14 @@ export default class WeavePlugin extends Plugin {
     });
 
     this.addCommand({
+      id: 'open-memo',
+      name: '打开随手便签（Memo.md）',
+      callback: () => {
+        void this.openMemoFile();
+      },
+    });
+
+    this.addCommand({
       id: 'open-dashboard',
       name: '打开工作台主页',
       callback: () => {
@@ -480,6 +489,67 @@ export default class WeavePlugin extends Plugin {
     const file = await this.ensureTasksFile();
     const leaf = this.app.workspace.getLeaf('tab');
     await leaf.openFile(file);
+  }
+
+  async ensureMemoFile(): Promise<TFile> {
+    const memoPath = this.settings.memoFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Memo.md';
+    const existing = this.app.vault.getAbstractFileByPath(memoPath);
+    if (existing instanceof TFile) return existing;
+
+    const slash = memoPath.lastIndexOf('/');
+    if (slash > 0) await this.ensureFolderExists(memoPath.slice(0, slash));
+    this.markSelfWrite(memoPath);
+    const created = await this.app.vault.create(memoPath, serializeMemoMarkdown('', localDate()));
+    this.markSelfWrite(created.path);
+    return created;
+  }
+
+  async openMemoFile(): Promise<void> {
+    const file = await this.ensureMemoFile();
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.openFile(file);
+  }
+
+  async saveMemoContent(body: string): Promise<void> {
+    const file = await this.ensureMemoFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, () => serializeMemoMarkdown(body, localDate()));
+    this.markSelfWrite(file.path);
+  }
+
+  async promoteMemoToNote(rawBody: string): Promise<void> {
+    const body = rawBody.trim();
+    if (!body) return;
+
+    const firstLine = body
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^#+\s*/, '').replace(/^[-*]\s*(?:\[[ xX]\]\s*)?/, '').trim())
+      .find(Boolean) || '';
+    const rawTitle = firstLine.slice(0, 36) || `便签 ${localDate()}`;
+    const cleanTitle = sanitizeTitle(rawTitle) || `便签 ${localDate()}`;
+
+    const wb = normalizeFolder(this.settings.workbenchFolder) || 'Workbench';
+    await this.ensureFolderExists(wb);
+
+    let tplContent: string | null = null;
+    const tplFile = this.app.vault.getAbstractFileByPath(this.settings.noteTemplatePath);
+    if (tplFile instanceof TFile) {
+      tplContent = await this.app.vault.read(tplFile);
+    }
+
+    const baseContent = renderNoteTemplate(tplContent, cleanTitle, localDate()).trimEnd();
+    const fullContent = `${baseContent}\n\n${body}\n`;
+    const targetPath = resolveTargetPath(
+      wb,
+      `${cleanTitle}.md`,
+      (candidate) => !!this.app.vault.getAbstractFileByPath(candidate),
+    );
+    const created = await this.app.vault.create(targetPath, fullContent);
+    await this.saveMemoContent('');
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.openFile(created);
+    new Notice(`已将便签转为工作台草稿：${created.basename}`);
+    await this.refreshHomeViewsNow();
   }
 
   async addTaskItem(text: string, section: 'today' | 'next' = 'next', dueDate = ''): Promise<void> {

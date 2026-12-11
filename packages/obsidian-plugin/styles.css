@@ -2840,3 +2840,47 @@
   color: var(--text-faint);
 }
 
+/* ── 随手便签 Bento 卡片 ── */
+.weave-memo-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-orange, #f59e0b) 4.5%, var(--background-primary)) 0%,
+    var(--background-primary) 52%
+  );
+}
+
+.weave-memo-status {
+  font-size: 11px;
+  color: var(--text-faint);
+  margin-left: 2px;
+}
+
+.weave-memo-body {
+  padding: 8px 14px 12px;
+}
+
+.weave-memo-textarea {
+  width: 100%;
+  min-height: 92px;
+  max-height: 260px;
+  padding: 2px 0 !important;
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  resize: none;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-normal);
+  scrollbar-width: none;
+}
+
+.weave-memo-textarea::-webkit-scrollbar {
+  display: none;
+}
+
+.weave-memo-textarea::placeholder {
+  color: var(--text-faint);
+}
+

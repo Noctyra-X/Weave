@@ -9,6 +9,7 @@ import {
   getRecentItems,
   isInFolder,
   localDate,
+  parseMemoMarkdown,
   parsePlanNote,
   parseTasksMarkdown,
   pickFirstImageEmbed,
@@ -74,6 +75,7 @@ const WIDGET_DEFS: Array<{ key: keyof HomeWidgetsConfig; label: string; icon: st
   { key: 'heatmap', label: '活跃热力图', icon: 'flame' },
   { key: 'tasks', label: '待办清单', icon: 'check-square' },
   { key: 'plans', label: '长期规划', icon: 'target' },
+  { key: 'memo', label: '随手便签', icon: 'sticky-note' },
   { key: 'workbench', label: '正在学习', icon: 'book-open' },
   { key: 'inbox', label: '待决定收件箱', icon: 'inbox' },
   { key: 'commands', label: 'AI 快捷指令', icon: 'terminal' },
@@ -184,6 +186,8 @@ export class WeaveHomeView extends ItemView {
   private currentModel: HomeModel = { inbox: [], workbench: [], ready: [], filed: [], triageCount: 0 };
   private tasksModel: TasksModel = { today: [], next: [], done: [] };
   private plansList: PlanItem[] = [];
+  private memoBody = '';
+  private memoSaveTimer: number | null = null;
   private dueCountsByDate: Record<string, number> = {};
   private activityCounts: Record<string, number> = {};
   private renderToken = 0;
@@ -225,6 +229,10 @@ export class WeaveHomeView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    if (this.memoSaveTimer !== null) {
+      window.clearTimeout(this.memoSaveTimer);
+      this.memoSaveTimer = null;
+    }
     this.contentEl.empty();
     this.navEl = null;
     this.customizerEl = null;
@@ -278,8 +286,20 @@ export class WeaveHomeView extends ItemView {
     }
     this.dueCountsByDate = dueMap;
 
+    const memoPath = this.plugin.settings.memoFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Memo.md';
+    const memoFile = this.app.vault.getAbstractFileByPath(memoPath);
+    if (memoFile instanceof TFile) {
+      const md = await this.app.vault.read(memoFile);
+      if (token !== this.renderToken) return;
+      this.memoBody = parseMemoMarkdown(md);
+    } else {
+      this.memoBody = '';
+    }
+
     const plansFolder = this.plugin.settings.plansFolder;
-    const planFiles = files.filter((f) => isInFolder(f.path, plansFolder) && f.path !== tasksPath);
+    const planFiles = files.filter(
+      (f) => isInFolder(f.path, plansFolder) && f.path !== tasksPath && f.path !== memoPath,
+    );
     const loadedPlans: PlanItem[] = [];
     for (const pf of planFiles) {
       const cache = this.app.metadataCache.getFileCache(pf);
@@ -497,7 +517,7 @@ export class WeaveHomeView extends ItemView {
     } | null = null;
     const activeEl = document.activeElement;
     if (
-      activeEl instanceof HTMLInputElement &&
+      (activeEl instanceof HTMLInputElement || activeEl instanceof HTMLTextAreaElement) &&
       this.bodyEl.contains(activeEl) &&
       activeEl.dataset.weaveFocusKey
     ) {
@@ -550,9 +570,11 @@ export class WeaveHomeView extends ItemView {
     }
   }
 
-  private findInputByFocusKey(key: string): HTMLInputElement | null {
+  private findInputByFocusKey(key: string): HTMLInputElement | HTMLTextAreaElement | null {
     if (!this.bodyEl) return null;
-    const inputs = this.bodyEl.querySelectorAll<HTMLInputElement>('input[data-weave-focus-key]');
+    const inputs = this.bodyEl.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      'input[data-weave-focus-key], textarea[data-weave-focus-key]',
+    );
     for (let i = 0; i < inputs.length; i++) {
       if (inputs[i].dataset.weaveFocusKey === key) return inputs[i];
     }
@@ -583,7 +605,7 @@ export class WeaveHomeView extends ItemView {
 
     // 1.2 主内容非对称 Bento 网格（按勾选动态排布）
     const hasMain = w.workbench || w.inbox;
-    const hasSide = w.tasks || w.plans || w.commands || w.categories || w.recent;
+    const hasSide = w.tasks || w.plans || w.memo || w.commands || w.categories || w.recent;
 
     if (hasMain || hasSide) {
       const bento = el.createDiv({
@@ -598,6 +620,7 @@ export class WeaveHomeView extends ItemView {
         const sideCol = bento.createDiv({ cls: 'weave-bento-side' });
         if (w.tasks) this.renderBentoTasksCard(sideCol);
         if (w.plans) this.renderBentoPlansCard(sideCol);
+        if (w.memo) this.renderBentoMemoCard(sideCol);
         if (w.commands) this.renderBentoCommandsCard(sideCol);
         if (w.categories) this.renderBentoCategoriesCard(sideCol);
         if (w.recent) this.renderBentoRecentCard(sideCol);
@@ -1007,6 +1030,119 @@ export class WeaveHomeView extends ItemView {
         });
       }
     }
+  }
+
+  /** 总览右侧：随手便签卡片（自动保存到 Assets/Plans/Memo.md，支持一键转为草稿笔记） */
+  private renderBentoMemoCard(parent: HTMLElement): void {
+    const card = parent.createDiv({ cls: 'weave-bento-card weave-memo-card' });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'sticky-note', 'weave-card-ico is-tone-orange');
+    headLeft.createSpan({ text: '便签', cls: 'weave-card-title' });
+    const statusEl = headLeft.createSpan({ text: '', cls: 'weave-memo-status' });
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+
+    const promoteBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '将便签内容转为工作台草稿笔记' },
+    });
+    iconEl(promoteBtn, 'file-plus-2', 'weave-link-ico');
+
+    const clearBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '清空便签' },
+    });
+    iconEl(clearBtn, 'eraser', 'weave-link-ico');
+
+    const fileBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '打开 Memo.md 编辑' },
+    });
+    iconEl(fileBtn, 'file-text', 'weave-link-ico');
+    fileBtn.addEventListener('click', () => void this.plugin.openMemoFile());
+
+    const bodyWrap = card.createDiv({ cls: 'weave-memo-body' });
+    const textarea = bodyWrap.createEl('textarea', {
+      cls: 'weave-memo-textarea',
+      attr: {
+        placeholder: '随手记点灵感、临时片段… 自动保存到 Memo.md',
+        'data-weave-focus-key': 'overview-memo',
+        rows: '4',
+      },
+    });
+    textarea.value = this.memoBody;
+
+    const autoResize = () => {
+      textarea.style.height = 'auto';
+      const nextH = Math.max(92, Math.min(260, textarea.scrollHeight));
+      textarea.style.height = `${nextH}px`;
+    };
+
+    const syncButtons = () => {
+      const hasText = Boolean(textarea.value.trim());
+      promoteBtn.style.display = hasText ? '' : 'none';
+      clearBtn.style.display = hasText ? '' : 'none';
+    };
+
+    const flushSave = async () => {
+      if (this.memoSaveTimer !== null) {
+        window.clearTimeout(this.memoSaveTimer);
+        this.memoSaveTimer = null;
+      }
+      const next = textarea.value;
+      if (next === this.memoBody) {
+        statusEl.setText('');
+        return;
+      }
+      this.memoBody = next;
+      statusEl.setText('保存中…');
+      await this.plugin.saveMemoContent(next);
+      statusEl.setText('已保存');
+      window.setTimeout(() => {
+        if (statusEl.textContent === '已保存') statusEl.setText('');
+      }, 1500);
+    };
+
+    textarea.addEventListener('input', () => {
+      autoResize();
+      syncButtons();
+      statusEl.setText('未保存');
+      if (this.memoSaveTimer !== null) window.clearTimeout(this.memoSaveTimer);
+      this.memoSaveTimer = window.setTimeout(() => {
+        this.memoSaveTimer = null;
+        void flushSave();
+      }, 450);
+    });
+
+    textarea.addEventListener('blur', () => {
+      void flushSave();
+    });
+
+    promoteBtn.addEventListener('click', () => {
+      const content = textarea.value.trim();
+      if (!content) return;
+      if (this.memoSaveTimer !== null) {
+        window.clearTimeout(this.memoSaveTimer);
+        this.memoSaveTimer = null;
+      }
+      void this.plugin.promoteMemoToNote(content);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      textarea.value = '';
+      autoResize();
+      syncButtons();
+      void flushSave();
+      textarea.focus();
+    });
+
+    syncButtons();
+    window.requestAnimationFrame(autoResize);
   }
 
   /** 独立「规划」视图：左栏完整待办清单 · 右栏长期规划卡片墙 */

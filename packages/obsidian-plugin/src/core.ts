@@ -7,6 +7,7 @@ export interface HomeWidgetsConfig {
   heatmap: boolean;
   tasks: boolean;
   plans: boolean;
+  memo: boolean;
   workbench: boolean;
   inbox: boolean;
   commands: boolean;
@@ -19,6 +20,7 @@ export const DEFAULT_HOME_WIDGETS: HomeWidgetsConfig = {
   heatmap: true,
   tasks: true,
   plans: true,
+  memo: true,
   workbench: true,
   inbox: true,
   commands: true,
@@ -33,6 +35,7 @@ export interface WeaveSettings {
   notesFolder: string;
   plansFolder: string;
   tasksFile: string;
+  memoFile: string;
   homePath: string;
   noteTemplatePath: string;
   planTemplatePath: string;
@@ -49,6 +52,7 @@ export const DEFAULT_SETTINGS: WeaveSettings = {
   notesFolder: 'Notes',
   plansFolder: 'Assets/Plans',
   tasksFile: 'Assets/Plans/Tasks.md',
+  memoFile: 'Assets/Plans/Memo.md',
   homePath: 'Home/Home.md',
   noteTemplatePath: 'Assets/System/Templates/Note.md',
   planTemplatePath: 'Assets/System/Templates/Plan.md',
@@ -405,6 +409,7 @@ export interface SharedConfig {
   notes_folder: string;
   plans_folder: string;
   tasks_file: string;
+  memo_file: string;
   attachments_folder: string;
   clips_folder: string;
   pdf_folder: string;
@@ -442,6 +447,7 @@ export const DEFAULT_SHARED_CONFIG: SharedConfig = {
   notes_folder: 'Notes',
   plans_folder: 'Assets/Plans',
   tasks_file: 'Assets/Plans/Tasks.md',
+  memo_file: 'Assets/Plans/Memo.md',
   attachments_folder: 'Assets/Attachments',
   clips_folder: 'Assets/Attachments/Clips',
   pdf_folder: 'Assets/Attachments/PDF',
@@ -574,6 +580,7 @@ export function parseSharedConfig(fm: FrontmatterLike | null | undefined, mdBody
     cfg.notes_folder = dir(fm.notes_folder, cfg.notes_folder);
     cfg.plans_folder = dir(fm.plans_folder, cfg.plans_folder);
     cfg.tasks_file = s(fm.tasks_file) || cfg.tasks_file;
+    cfg.memo_file = s(fm.memo_file) || cfg.memo_file;
     cfg.attachments_folder = dir(fm.attachments_folder, cfg.attachments_folder);
     cfg.clips_folder = dir(fm.clips_folder, cfg.clips_folder);
     cfg.pdf_folder = dir(fm.pdf_folder, cfg.pdf_folder);
@@ -634,6 +641,8 @@ export function mergeConfigFromFrontmatter(
   if (plans) next.plansFolder = plans;
   const tasks = strField(fm.tasks_file);
   if (tasks) next.tasksFile = tasks;
+  const memo = strField(fm.memo_file);
+  if (memo) next.memoFile = memo;
   const home = strField(fm.home_path);
   if (home) next.homePath = home;
 
@@ -1863,6 +1872,20 @@ export function computeReorderedPlanPaths(
   const insertAt = position === 'after' ? adjTarget + 1 : adjTarget;
   next.splice(insertAt, 0, moved);
   return next;
+}
+
+/** 从 Assets/Plans/Memo.md 中提取便签正文（去掉顶部 YAML frontmatter） */
+export function parseMemoMarkdown(md: string): string {
+  const raw = String(md || '').replace(/\r\n/g, '\n');
+  const body = raw.replace(/^---\n[\s\S]*?\n---\n?/, '');
+  return body.replace(/^\n+/, '').replace(/\n+$/, '');
+}
+
+/** 将便签正文序列化为带 frontmatter 的标准 Markdown 文件 */
+export function serializeMemoMarkdown(body: string, todayStr: string = localDate()): string {
+  const clean = String(body || '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
+  const header = `---\ntype: memo\nupdated: ${todayStr}\n---\n`;
+  return clean ? `${header}\n${clean}\n` : `${header}\n`;
 }
 
 /** 渲染新建长期规划笔记（正文无重复 H1，可选填入目标与初始里程碑） */
