@@ -4,6 +4,7 @@ import type { NoteContext, WeaveAction } from './core';
 const FAB_CLASS = 'weave-fab';
 
 export type BannerActionHandler = (file: TFile, action: WeaveAction, view: MarkdownView) => Promise<void>;
+export type StudyNoteHandler = (file: TFile, view: MarkdownView) => Promise<void>;
 
 function statusMeta(ctx: NoteContext): { text: string; tone: string } {
   if (ctx.status === 'ready') return { text: '待入库', tone: 'green' };
@@ -16,34 +17,59 @@ function statusMeta(ctx: NoteContext): { text: string; tone: string } {
 }
 
 interface ButtonSpec {
-  action: WeaveAction;
+  action: WeaveAction | 'create-study-note';
   label: string;
   icon: string;
   primary?: boolean;
+  iconOnly?: boolean;
+  tooltip?: string;
 }
 
 function buttonsFor(ctx: NoteContext): ButtonSpec[] {
   if (ctx.zone === 'inbox') {
     if (ctx.status === 'ready') {
-      return [{ action: 'revert', label: '撤回', icon: 'rotate-ccw' }];
+      return [{ action: 'revert', label: '撤回', icon: 'rotate-ccw', iconOnly: true, tooltip: '撤回待入库' }];
     }
     if (ctx.status === 'learning') {
       return [
         { action: 'move-to-workbench', label: '移入工作台', icon: 'folder-input', primary: true },
-        { action: 'mark-ready', label: '入库', icon: 'archive' },
-        { action: 'revert', label: '撤回', icon: 'rotate-ccw' },
+        { action: 'mark-ready', label: '入库', icon: 'check', iconOnly: true, tooltip: '标记待入库（ready）' },
+        { action: 'revert', label: '撤回', icon: 'rotate-ccw', iconOnly: true, tooltip: '撤回待决定' },
       ];
     }
     return [
       { action: 'start-learning', label: '学习', icon: 'book-open', primary: ctx.aiRecommend !== 'skip' },
-      { action: 'mark-ready', label: '入库', icon: 'archive', primary: ctx.aiRecommend === 'skip' },
+      {
+        action: 'mark-ready',
+        label: '入库',
+        icon: 'check',
+        iconOnly: true,
+        primary: ctx.aiRecommend === 'skip',
+        tooltip: '不学，直接标记待入库（ready）',
+      },
     ];
   }
 
   if (ctx.status === 'ready') {
-    return [{ action: 'revert', label: '继续编辑', icon: 'rotate-ccw' }];
+    return [{ action: 'revert', label: '继续编辑', icon: 'rotate-ccw', iconOnly: true, tooltip: '撤回待入库，继续编辑' }];
   }
-  return [{ action: 'mark-ready', label: '待入库', icon: 'check', primary: true }];
+  return [
+    {
+      action: 'create-study-note',
+      label: '学习笔记',
+      icon: 'file-pen-line',
+      iconOnly: true,
+      tooltip: '新建关联学习笔记（右侧分屏并双链回原笔记）',
+    },
+    {
+      action: 'mark-ready',
+      label: '待入库',
+      icon: 'check',
+      primary: true,
+      iconOnly: true,
+      tooltip: '标记待入库（ready）',
+    },
+  ];
 }
 
 export function removeBanner(view: MarkdownView): void {
@@ -51,12 +77,13 @@ export function removeBanner(view: MarkdownView): void {
   existing.forEach((node) => node.remove());
 }
 
-/** 在 Inbox / Workbench 笔记右下角渲染极简毛玻璃悬浮操作胶囊（零 emoji，不打断顶部阅读留白） */
+/** 在 Inbox / Workbench 笔记左下角渲染极简毛玻璃悬浮操作胶囊（零 emoji，不打断顶部阅读留白） */
 export function renderBanner(
   view: MarkdownView,
   file: TFile | null,
   ctx: NoteContext | null,
   onAction: BannerActionHandler,
+  onCreateStudyNote?: StudyNoteHandler,
 ): void {
   removeBanner(view);
   if (!file || !ctx) return;
@@ -81,20 +108,38 @@ export function renderBanner(
 
   // 紧凑单色 Lucide 按钮
   for (const spec of buttonsFor(ctx)) {
+    if (spec.action === 'create-study-note' && !onCreateStudyNote) continue;
+    const cls = [
+      'weave-fab-btn',
+      spec.primary ? 'is-primary' : '',
+      spec.iconOnly ? 'is-icon-only' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     const btn = fab.createEl('button', {
       type: 'button',
-      cls: spec.primary ? 'weave-fab-btn is-primary' : 'weave-fab-btn',
+      cls,
+      attr: {
+        title: spec.tooltip || spec.label,
+        'aria-label': spec.tooltip || spec.label,
+      },
     });
 
     const ico = btn.createSpan({ cls: 'weave-fab-ico' });
     setIcon(ico, spec.icon);
-    btn.createSpan({ text: spec.label });
+    if (!spec.iconOnly) {
+      btn.createSpan({ text: spec.label });
+    }
 
     btn.addEventListener('click', (evt) => {
       evt.preventDefault();
       evt.stopPropagation();
       btn.disabled = true;
-      void onAction(file, spec.action, view).finally(() => {
+      const task =
+        spec.action === 'create-study-note'
+          ? onCreateStudyNote!(file, view)
+          : onAction(file, spec.action, view);
+      void task.finally(() => {
         btn.disabled = false;
       });
     });

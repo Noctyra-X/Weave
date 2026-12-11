@@ -366,6 +366,53 @@ related: []
 
 `;
 
+/** 渲染关联原资料的新建学习笔记（无多余 H1、无擅自加粗、双向链接原笔记、继承合法标签） */
+export function renderStudyNoteTemplate(
+  sourceBasename: string,
+  sourceTags: string[],
+  date: string,
+): string {
+  const cleanTags = sourceTags.map((t) => String(t || '').trim().replace(/^#/, '')).filter(Boolean);
+  const tagsYaml = cleanTags.length
+    ? `\n${cleanTags.map((t) => `  - ${t}`).join('\n')}`
+    : ' []';
+  const safeSource = sourceBasename.replace(/"/g, '\\"');
+  return [
+    '---',
+    'type: note',
+    'origin: human',
+    'status: draft',
+    `created: ${date}`,
+    `updated: ${date}`,
+    `tags:${tagsYaml}`,
+    'summary: ""',
+    'related:',
+    `  - "[[${safeSource}]]"`,
+    '---',
+    '',
+    '> [!note] 来源资料',
+    `> [[${sourceBasename}]]`,
+    '',
+    '## 核心理解',
+    '',
+    '',
+  ].join('\n');
+}
+
+/** 向 frontmatter 的 related 数组追加一条 wikilink（自动去重） */
+export function appendRelatedLink(existing: unknown, linkTitle: string): string[] {
+  const clean = linkTitle.trim();
+  const list = Array.isArray(existing)
+    ? existing.map((x) => String(x || '').trim()).filter(Boolean)
+    : typeof existing === 'string' && existing.trim()
+      ? [existing.trim()]
+      : [];
+  if (!clean) return list;
+  const target = `[[${clean}]]`;
+  const hasSame = list.some((item) => item.replace(/^\[\[|\]\]$/g, '').split('|')[0].trim() === clean);
+  return hasSame ? list : [...list, target];
+}
+
 export interface CategoryRule {
   category: string;
   guidance: string;

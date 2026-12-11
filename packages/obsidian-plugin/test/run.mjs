@@ -140,6 +140,17 @@ await test('sanitizeTitle & renderNoteTemplate：清理非法字符并正确替�
   const fallback = core.renderNoteTemplate(null, '兜底测试', '2026-12-08');
   assert.match(fallback, /origin: human\nstatus: draft/);
   assert.doesNotMatch(fallback, /^# /m);
+
+  // 关联学习笔记模板与双向 related 追加去重
+  const studyMd = core.renderStudyNoteTemplate('曝光双三角', ['topic/photography/composition'], '2026-12-11');
+  assert.match(studyMd, /origin: human\nstatus: draft/);
+  assert.match(studyMd, /- topic\/photography\/composition/);
+  assert.match(studyMd, /- "\[\[曝光双三角\]\]"/);
+  assert.match(studyMd, /> \[\[曝光双三角\]\]/);
+  assert.doesNotMatch(studyMd, /^# /m);
+  assert.doesNotMatch(studyMd, /\*\*/);
+  assert.deepEqual(core.appendRelatedLink(['[[已有]]'], '曝光双三角 - 学习笔记'), ['[[已有]]', '[[曝光双三角 - 学习笔记]]']);
+  assert.deepEqual(core.appendRelatedLink(['[[曝光双三角 - 学习笔记]]'], '曝光双三角 - 学习笔记'), ['[[曝光双三角 - 学习笔记]]']);
 });
 
 await test('mergeConfigFromFrontmatter：从 Config.md 覆盖共享配置，缺失或非法值自动兜底', () => {

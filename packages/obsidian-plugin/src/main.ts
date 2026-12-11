@@ -5,6 +5,7 @@ import {
   addMilestoneToMarkdown,
   addSubtaskToMarkdown,
   addTaskToMarkdown,
+  appendRelatedLink,
   buildEmptyTasksMarkdown,
   classifyNote,
   computeTransition,
@@ -19,6 +20,7 @@ import {
   renameTaskLineInMarkdown,
   renderNoteTemplate,
   renderPlanTemplate,
+  renderStudyNoteTemplate,
   replaceCategoryRulesInMarkdown,
   resolveTargetPath,
   sanitizeTitle,
@@ -288,6 +290,20 @@ export default class WeavePlugin extends Plugin {
     });
 
     this.addCommand({
+      id: 'new-study-note-from-active',
+      name: '基于当前笔记新建关联学习笔记',
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+        const file = view?.file ?? null;
+        if (!file) return false;
+        if (!checking) {
+          void this.createStudyNoteForSource(file);
+        }
+        return true;
+      },
+    });
+
+    this.addCommand({
       id: 'new-plan-note',
       name: '新建长期规划（Assets/Plans）',
       callback: () => this.openNewPlanModal(),
@@ -464,6 +480,51 @@ export default class WeavePlugin extends Plugin {
       view.editor.focus();
     }
     new Notice(`已新建手写笔记：${created.basename}`);
+    this.scheduleRefresh();
+  }
+
+  async createStudyNoteForSource(sourceFile: TFile): Promise<void> {
+    const wb = normalizeFolder(this.settings.workbenchFolder) || 'Workbench';
+    await this.ensureFolderExists(wb);
+
+    const cache = this.app.metadataCache.getFileCache(sourceFile);
+    const rawTags = cache?.frontmatter?.tags;
+    const sourceTags = Array.isArray(rawTags)
+      ? rawTags.map((t) => String(t || '').trim()).filter(Boolean)
+      : typeof rawTags === 'string' && rawTags.trim()
+        ? [rawTags.trim()]
+        : [];
+
+    const today = localDate();
+    const baseName = sanitizeTitle(`${sourceFile.basename} - 学习笔记`) || `学习笔记 ${today}`;
+    const targetPath = resolveTargetPath(
+      wb,
+      `${baseName}.md`,
+      (candidate) => !!this.app.vault.getAbstractFileByPath(candidate),
+    );
+    const content = renderStudyNoteTemplate(sourceFile.basename, sourceTags, today);
+    const created = await this.app.vault.create(targetPath, content);
+
+    // 反向在原笔记 frontmatter 的 related 中补上双向链接
+    try {
+      await this.app.fileManager.processFrontMatter(sourceFile, (fm) => {
+        fm.related = appendRelatedLink(fm.related, created.basename);
+        fm.updated = today;
+      });
+    } catch {
+      // ignore if source frontmatter is non-standard
+    }
+
+    // 右侧分屏打开，方便对照原资料直接写学习笔记
+    const leaf = this.app.workspace.getLeaf('split', 'vertical');
+    await leaf.openFile(created);
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (view?.editor) {
+      const lastLine = Math.max(0, view.editor.lineCount() - 1);
+      view.editor.setCursor({ line: lastLine, ch: view.editor.getLine(lastLine).length });
+      view.editor.focus();
+    }
+    new Notice(`已新建关联学习笔记：${created.basename}`);
     this.scheduleRefresh();
   }
 
@@ -840,7 +901,13 @@ export default class WeavePlugin extends Plugin {
       }
       const file = leaf.view.file;
       const ctx = this.getNoteContext(file);
-      renderBanner(leaf.view, file, ctx, (f, act, v) => this.performAction(f, act, v));
+      renderBanner(
+        leaf.view,
+        file,
+        ctx,
+        (f, act, v) => this.performAction(f, act, v),
+        (f) => this.createStudyNoteForSource(f),
+      );
     });
   }
 }
