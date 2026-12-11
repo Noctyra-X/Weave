@@ -22,10 +22,10 @@
 | 路径（相对 `<vaultPath>`） | 用途 | Agent 可以做什么 |
 | :-- | :-- | :-- |
 | `Home/Home.md` | 主页 | 不要修改 |
-| `Inbox/` | 外部资料（已本地化），等用户决定学不学 | 写入新资料；填写 `summary`、`ai_recommend`、`ai_reason`、`tags` |
 | `Workbench/` | 正在学的资料 + 用户的手写笔记草稿 | 只处理 `status: ready` 的文件；`learning` / `draft` 状态的文件**不要碰** |
 | `Notes/` | 入库后的笔记，固定一级分类目录（见 `Config.md` 的 `notes_categories`，**不建二级子目录，AI 不擅自新增分类**） | 入库时按主主题写入对应分类；修改已有笔记只限于加链接、合并重复内容 |
-| `Assets/Plans/` | 用户的日常待办（`Tasks.md`）与长期规划笔记（`type: plan`） | **纯手写区，不要修改**（用户主动询问时只读） |
+| `Assets/Inbox/` | 外部资料收集箱（已本地化），等用户决定学不学 | 写入新资料；填写 `summary`、`ai_recommend`、`ai_reason`、`tags` |
+| `Assets/Plans/` | 用户的日常待办（`Tasks.md`）、随手便签（`Memo.md`）与长期规划笔记（`type: plan`） | **纯手写区，不要修改**（用户主动询问时只读） |
 | `Assets/Daily/YYYY/YYYY-MM-DD.md` | 日记 | 只能在「🤖 AI 日志」小节末尾追加 |
 | `Assets/Attachments/` | 图片按 `YYYY-MM/` 分桶（时间戳命名）；`Clips/` 放原档，`PDF/` 放 PDF | 写入，不删除 |
 | `Assets/System/Templates/` | 笔记模板 | 新建笔记时参照 |

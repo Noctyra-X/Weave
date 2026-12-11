@@ -1,6 +1,6 @@
 ---
 name: weave-pdf
-description: 读取本地 PDF（文字版、扫描版、混合版论文/报告/电子书），自动检测扫描页并转为图片交由多模态读取（零本地算力），按章节和页码生成结构化中文总结、复制原 PDF 到 Assets/Attachments/PDF/，并写入 Weave/Inbox/。用户说"总结这个 PDF"、"读一下这篇论文"、"整理这个 PDF"、"把 PDF 存到收件箱"时使用。
+description: 读取本地 PDF（文字版、扫描版、混合版论文/报告/电子书），自动检测扫描页并转为图片交由多模态读取（零本地算力），按章节和页码生成结构化中文总结、复制原 PDF 到 Assets/Attachments/PDF/，并写入 Assets/Inbox/。用户说"总结这个 PDF"、"读一下这篇论文"、"整理这个 PDF"、"把 PDF 存到收件箱"时使用。
 ---
 
 # weave-pdf：PDF 读取与结构化总结
@@ -44,7 +44,7 @@ description: 读取本地 PDF（文字版、扫描版、混合版论文/报告/�
 }
 ```
 > 排版严格遵循 `node scripts/vault-index.mjs config` 返回的 **`note_style` 与 `note_style_guide`**（用户可在 Obsidian Weave 设置里随时切换），并叠加 `preferences.md` 里的写作偏好（不要擅自添加加粗符号 `**...**`）。
-运行写入脚本（自动校验标签、防重名、复制原 PDF 到 `Assets/Attachments/PDF/`、写入 `Inbox/<标题>.md`、记 `Assets/System/Logs/`）：
+运行写入脚本（自动校验标签、防重名、复制原 PDF 到 `Assets/Attachments/PDF/`、写入 `Assets/Inbox/<标题>.md`、记 `Assets/System/Logs/`）：
 ```powershell
 python packages/media/scripts/write_note.py --plan packages/media/tmp/plan.json
 ```

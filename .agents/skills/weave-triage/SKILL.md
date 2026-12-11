@@ -42,8 +42,8 @@ node scripts/vault-index.mjs taxonomy     # 合法标签
 **f. 给出学习建议**
 先查重和相关：
 ```powershell
-node scripts/vault-index.mjs duplicates "Inbox/<文件名>.md"
-node scripts/vault-index.mjs related "Inbox/<文件名>.md" --top 5
+node scripts/vault-index.mjs duplicates "Assets/Inbox/<文件名>.md"
+node scripts/vault-index.mjs related "Assets/Inbox/<文件名>.md" --top 5
 ```
 - `ai_recommend: learn`：和用户关注的主题相关（看 taxonomy 和 preferences），有深度或新观点，或者能直接用上
 - `ai_recommend: skip`：浅层资讯、和已有笔记重复、和用户主题无关；直接入库留作参考即可

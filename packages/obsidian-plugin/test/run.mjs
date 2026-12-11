@@ -40,9 +40,9 @@ await test('classifyNote：只在 Inbox 和 Workbench 生效，Home/Notes/Assets
   assert.equal(core.classifyNote('Home.md', { type: 'home' }), null);
   assert.equal(core.classifyNote('Notes/AI/Agent.md', { status: 'filed' }), null);
   assert.equal(core.classifyNote('Assets/System/Taxonomy.md', {}), null);
-  assert.equal(core.classifyNote('Inbox/image.png', {}), null);
+  assert.equal(core.classifyNote('Assets/Inbox/image.png', {}), null);
 
-  const inboxCtx = core.classifyNote('Inbox/测试资料.md', {
+  const inboxCtx = core.classifyNote('Assets/Inbox/测试资料.md', {
     type: 'source',
     status: 'inbox',
     summary: '一句话摘要',
@@ -53,7 +53,7 @@ await test('classifyNote：只在 Inbox 和 Workbench 生效，Home/Notes/Assets
   assert.equal(inboxCtx.needsTriage, false);
   assert.deepEqual(inboxCtx.actions, ['start-learning', 'mark-ready']);
 
-  const untriaged = core.classifyNote('Inbox/刚剪藏.md', { type: 'source', status: 'inbox', summary: '' });
+  const untriaged = core.classifyNote('Assets/Inbox/刚剪藏.md', { type: 'source', status: 'inbox', summary: '' });
   assert.equal(untriaged.needsTriage, true);
 
   const wbCtx = core.classifyNote('Workbench/草稿.md', { type: 'note', status: 'draft' });
@@ -63,7 +63,7 @@ await test('classifyNote：只在 Inbox 和 Workbench 生效，Home/Notes/Assets
 
 await test('computeTransition：覆盖开始学习（含自动移入开关）、直接入库与撤回全部流转', () => {
   const now = new Date(2026, 11, 8, 11, 30);
-  const inboxCtx = core.classifyNote('Inbox/资料.md', { type: 'source', status: 'inbox' });
+  const inboxCtx = core.classifyNote('Assets/Inbox/资料.md', { type: 'source', status: 'inbox' });
 
   // 默认自动移入 Workbench
   const t1 = core.computeTransition(inboxCtx, 'start-learning', core.DEFAULT_SETTINGS, now);
@@ -88,7 +88,7 @@ await test('computeTransition：覆盖开始学习（含自动移入开关）、
   assert.equal(t2.moveToFolder, null);
 
   // Inbox ready 撤回 → inbox
-  const inboxReady = core.classifyNote('Inbox/资料.md', { type: 'source', status: 'ready' });
+  const inboxReady = core.classifyNote('Assets/Inbox/资料.md', { type: 'source', status: 'ready' });
   assert.equal(core.computeTransition(inboxReady, 'revert', core.DEFAULT_SETTINGS, now).nextStatus, 'inbox');
 
   // Workbench ready 撤回：source → learning，note → draft
@@ -109,11 +109,11 @@ await test('countVaultStatus：精确区分待 triage、待决定、学习中/�
   const counts = core.countVaultStatus([
     { path: 'Home.md', fm: { type: 'home' } },
     { path: 'Notes/AI/已入库.md', fm: { status: 'filed' } },
-    { path: 'Inbox/缺摘要.md', fm: { status: 'inbox', summary: '' } },
-    { path: 'Inbox/待决定1.md', fm: { status: 'inbox', summary: '摘要', ai_recommend: 'learn' } },
-    { path: 'Inbox/待决定2.md', fm: { status: 'inbox', summary: '摘要', ai_recommend: 'skip' } },
-    { path: 'Inbox/待移入.md', fm: { status: 'learning' } },
-    { path: 'Inbox/直接入库.md', fm: { status: 'ready' } },
+    { path: 'Assets/Inbox/缺摘要.md', fm: { status: 'inbox', summary: '' } },
+    { path: 'Assets/Inbox/待决定1.md', fm: { status: 'inbox', summary: '摘要', ai_recommend: 'learn' } },
+    { path: 'Assets/Inbox/待决定2.md', fm: { status: 'inbox', summary: '摘要', ai_recommend: 'skip' } },
+    { path: 'Assets/Inbox/待移入.md', fm: { status: 'learning' } },
+    { path: 'Assets/Inbox/直接入库.md', fm: { status: 'ready' } },
     { path: 'Workbench/在学.md', fm: { type: 'source', status: 'learning' } },
     { path: 'Workbench/草稿.md', fm: { type: 'note', status: 'draft' } },
     { path: 'Workbench/写好了.md', fm: { type: 'note', status: 'ready' } },
@@ -212,9 +212,9 @@ await test('buildHomeModel & filterFiledItems：正确分桶、提取 Notes 分�
   const model = core.buildHomeModel([
     { path: 'Home.md', fm: { type: 'home' } },
     { path: 'Assets/System/Config.md', fm: { type: 'system' } },
-    { path: 'Inbox/待摘要.md', created: '2026-12-08', fm: { status: 'inbox', summary: '' } },
-    { path: 'Inbox/推荐学.md', fm: { status: 'inbox', created: '2026-12-09', summary: '摘要', ai_recommend: 'learn', ai_reason: '好文', tags: ['topic/ai/agent'] } },
-    { path: 'Inbox/已就绪.md', fm: { status: 'ready', summary: '直接入库' } },
+    { path: 'Assets/Inbox/待摘要.md', created: '2026-12-08', fm: { status: 'inbox', summary: '' } },
+    { path: 'Assets/Inbox/推荐学.md', fm: { status: 'inbox', created: '2026-12-09', summary: '摘要', ai_recommend: 'learn', ai_reason: '好文', tags: ['topic/ai/agent'] } },
+    { path: 'Assets/Inbox/已就绪.md', fm: { status: 'ready', summary: '直接入库' } },
     { path: 'Workbench/学习中.md', fm: { type: 'source', status: 'learning', summary: '正在看' } },
     { path: 'Workbench/写完了.md', fm: { type: 'note', origin: 'human', status: 'ready', summary: '手写完' } },
     { path: 'Notes/AI/智能组织.md', fm: { status: 'filed', origin: 'clip', filed: '2026-12-09', summary: '百度世界演讲', tags: ['topic/ai/agent'] } },
@@ -253,7 +253,7 @@ await test('pickFirstImageEmbed / getTimeGreeting / searchHomeItems / getRecentI
   assert.equal(core.getTimeGreeting(new Date(2026, 11, 9, 20, 0)).greeting, '晚上好');
 
   const model = core.buildHomeModel([
-    { path: 'Inbox/双补偿用光.md', mtime: 100, cover: 'app://img1.jpg', fm: { status: 'inbox', summary: '闪光灯技巧' } },
+    { path: 'Assets/Inbox/双补偿用光.md', mtime: 100, cover: 'app://img1.jpg', fm: { status: 'inbox', summary: '闪光灯技巧' } },
     { path: 'Workbench/智能组织.md', mtime: 300, fm: { status: 'learning', summary: '百度演讲' } },
     { path: 'Notes/AI/Agent.md', mtime: 200, fm: { status: 'filed', summary: 'Agent 架构', tags: ['topic/ai/agent'] } },
   ]);
@@ -271,7 +271,7 @@ await test('buildActivityCounts / buildHeatmapWeeks / buildCalendarMonth：热�
   const counts = core.buildActivityCounts([
     { path: 'Home.md', fm: { created: '2026-12-09' } },
     { path: 'Assets/System/Config.md', fm: { updated: '2026-12-09' } },
-    { path: 'Inbox/A.md', fm: { created: '2026-12-08', updated: '2026-12-09' } },
+    { path: 'Assets/Inbox/A.md', fm: { created: '2026-12-08', updated: '2026-12-09' } },
     { path: 'Workbench/B.md', fm: { created: '2026-12-09', updated: '2026-12-09' } },
     { path: 'Notes/AI/C.md', fm: { filed: '2026-12-09' } },
   ]);

@@ -1,6 +1,6 @@
 ---
 name: weave-video
-description: 提取 YouTube、B 站、播客或本地视频/字幕的元数据与带时间戳文稿（零本地算力，不绕过反爬/验证），生成带可点击时间戳的结构化中文总结，保存完整字幕原稿到 Assets/Attachments/Clips/，并写入 Weave/Inbox/。用户说"总结这个视频"、"看下这个 B 站/YouTube 视频"、"总结这期播客"、"整理这段抖音文案/字幕"时使用。
+description: 提取 YouTube、B 站、播客或本地视频/字幕的元数据与带时间戳文稿（零本地算力，不绕过反爬/验证），生成带可点击时间戳的结构化中文总结，保存完整字幕原稿到 Assets/Attachments/Clips/，并写入 Assets/Inbox/。用户说"总结这个视频"、"看下这个 B 站/YouTube 视频"、"总结这期播客"、"整理这段抖音文案/字幕"时使用。
 ---
 
 # weave-video：视频 / 播客 AI 总结
@@ -54,7 +54,7 @@ description: 提取 YouTube、B 站、播客或本地视频/字幕的元数据�
 }
 ```
 > 排版严格遵循 `node scripts/vault-index.mjs config` 返回的 **`note_style` 与 `note_style_guide`**（用户可在 Obsidian Weave 设置里随时切换风格），并叠加 `preferences.md` 里的补充偏好；不要擅自添加加粗符号 `**...**`，也严禁通篇 `- 小标题：长段` 无序圆点体。
-运行写入脚本（自动校验标签、防重名、按 `YYYYMMDD-HHmmss-01.jpg` 复制配图到 `Assets/Attachments/YYYY-MM/` 并替换正文 `{{IMG_N}}`、保存完整字幕原稿到 `Assets/Attachments/Clips/<标题>-transcript.md`、写入 `Inbox/<标题>.md`、记 `Assets/System/Logs/`）：
+运行写入脚本（自动校验标签、防重名、按 `YYYYMMDD-HHmmss-01.jpg` 复制配图到 `Assets/Attachments/YYYY-MM/` 并替换正文 `{{IMG_N}}`、保存完整字幕原稿到 `Assets/Attachments/Clips/<标题>-transcript.md`、写入 `Assets/Inbox/<标题>.md`、记 `Assets/System/Logs/`）：
 ```powershell
 python packages/media/scripts/write_note.py --plan packages/media/tmp/plan.json
 ```

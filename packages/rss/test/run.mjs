@@ -186,7 +186,7 @@ await test('screenWithLlm：模拟 OpenAI 兼容接口打分、过滤非法标�
 await test('ingestCandidate：全文 RSS 本地化图片（时间戳命名）+ 原档 + Inbox 笔记 + 防重名', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'weave-rss-ingest-'));
   try {
-    fs.mkdirSync(path.join(tmp, 'Inbox'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'Assets', 'Inbox'), { recursive: true });
     fs.mkdirSync(path.join(tmp, 'Notes', 'AI'), { recursive: true });
     fs.writeFileSync(path.join(tmp, 'Notes', 'AI', 'Agent 架构笔记.md'), '---\nsource: "https://already.example/in-subfolder"\n---\nexisting');
     assert.ok(lib.collectVaultSourceUrls(tmp).has('already.example/in-subfolder'));
@@ -228,7 +228,7 @@ await test('ingestCandidate：全文 RSS 本地化图片（时间戳命名）+ �
 
     assert.equal(res.ok, true);
     assert.equal(res.sourceMethod, 'rss-html');
-    assert.equal(res.path, 'Inbox/Agent 架构笔记 (2).md');
+    assert.equal(res.path, 'Assets/Inbox/Agent 架构笔记 (2).md');
     assert.equal(res.imagesSaved, 1);
     assert.ok(fs.existsSync(path.join(tmp, 'Assets', 'Attachments', '2026-12', '20261202-173005-01.png')));
     assert.ok(fs.existsSync(path.join(tmp, 'Assets', 'Attachments', 'Clips', 'Agent 架构笔记 (2).html')));
@@ -294,7 +294,7 @@ await test('loadVaultConfig：读取 Config.md 覆盖分桶方式与筛选上限
     assert.equal(cfg.attachment_bucket, 'flat');
     assert.equal(cfg.rss_days, 14);
     assert.equal(cfg.rss_max_select, 3);
-    assert.equal(cfg.inbox_folder, 'Inbox');
+    assert.equal(cfg.inbox_folder, 'Assets/Inbox');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

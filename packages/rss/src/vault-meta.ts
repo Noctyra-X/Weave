@@ -20,7 +20,7 @@ export interface VaultConfig {
 }
 
 export const DEFAULT_VAULT_CONFIG: VaultConfig = {
-  inbox_folder: 'Inbox',
+  inbox_folder: 'Assets/Inbox',
   workbench_folder: 'Workbench',
   notes_folder: 'Notes',
   attachments_folder: 'Assets/Attachments',

@@ -47,7 +47,7 @@ export interface WeaveSettings {
 
 export const DEFAULT_SETTINGS: WeaveSettings = {
   configNotePath: 'Assets/System/Config.md',
-  inboxFolder: 'Inbox',
+  inboxFolder: 'Assets/Inbox',
   workbenchFolder: 'Workbench',
   notesFolder: 'Notes',
   plansFolder: 'Assets/Plans',
@@ -442,7 +442,7 @@ export const DEFAULT_CATEGORY_RULES: CategoryRule[] = [
 
 export const DEFAULT_SHARED_CONFIG: SharedConfig = {
   home_path: 'Home/Home.md',
-  inbox_folder: 'Inbox',
+  inbox_folder: 'Assets/Inbox',
   workbench_folder: 'Workbench',
   notes_folder: 'Notes',
   plans_folder: 'Assets/Plans',

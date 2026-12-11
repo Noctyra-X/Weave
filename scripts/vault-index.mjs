@@ -63,7 +63,7 @@ const TOP = Number(flags.top || 8);
 
 const DEFAULT_CONFIG = {
   home_path: 'Home/Home.md',
-  inbox_folder: 'Inbox',
+  inbox_folder: 'Assets/Inbox',
   workbench_folder: 'Workbench',
   notes_folder: 'Notes',
   plans_folder: 'Assets/Plans',
@@ -805,7 +805,7 @@ function cmdSetup() {
 
   if (flags.create) {
     for (const rel of [
-      'Inbox',
+      'Home',
       'Workbench',
       'Notes/AI',
       'Notes/Dev',
@@ -813,6 +813,8 @@ function cmdSetup() {
       'Notes/Photography',
       'Notes/Projects',
       'Notes/Tools',
+      'Assets/Inbox',
+      'Assets/Plans',
       'Assets/Attachments/Clips',
       'Assets/Attachments/PDF',
       'Assets/System/Logs',

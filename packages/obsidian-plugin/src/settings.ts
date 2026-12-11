@@ -306,7 +306,7 @@ export class WeaveSettingTab extends PluginSettingTab {
 
     const pathFields: Array<{ name: string; key: keyof SharedConfig; placeholder: string }> = [
       { name: '主页', key: 'home_path', placeholder: 'Home/Home.md' },
-      { name: 'Inbox', key: 'inbox_folder', placeholder: 'Inbox' },
+      { name: '收集箱', key: 'inbox_folder', placeholder: 'Assets/Inbox' },
       { name: 'Workbench', key: 'workbench_folder', placeholder: 'Workbench' },
       { name: 'Notes', key: 'notes_folder', placeholder: 'Notes' },
       { name: '规划目录', key: 'plans_folder', placeholder: 'Assets/Plans' },

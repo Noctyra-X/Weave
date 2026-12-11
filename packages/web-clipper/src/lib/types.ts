@@ -46,7 +46,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   apiUrl: 'http://127.0.0.1:27123',
   apiKey: '',
-  inboxFolder: 'Inbox',
+  inboxFolder: 'Assets/Inbox',
   attachmentsFolder: 'Assets/Attachments',
   clipsFolder: 'Assets/Attachments/Clips',
   downloadImages: true,

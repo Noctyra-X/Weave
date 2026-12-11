@@ -161,7 +161,7 @@ def _():
         )
         assert dry['dryRun'] is True
         assert dry['droppedTags'] == ['bad/tag']
-        assert not (vault / 'Inbox' / '测试论文.md').exists()
+        assert not (vault / 'Assets' / 'Inbox' / '测试论文.md').exists()
 
         # 正式写入 PDF
         r1 = write_note.write_media_note(
@@ -181,7 +181,7 @@ def _():
             vault,
             now=now,
         )
-        assert r1['path'] == 'Inbox/测试论文.md'
+        assert r1['path'] == 'Assets/Inbox/测试论文.md'
         assert (vault / 'Assets' / 'Attachments' / 'PDF' / '测试论文.pdf').exists()
         assert src_pdf.exists(), '原 PDF 不应被删除'
         note1 = (vault / r1['path']).read_text(encoding='utf-8')
@@ -216,7 +216,7 @@ def _():
             vault,
             now=now,
         )
-        assert r2['path'] == 'Inbox/测试论文 (3).md'
+        assert r2['path'] == 'Assets/Inbox/测试论文 (3).md'
         assert (vault / 'Assets' / 'Attachments' / 'Clips' / '测试论文 (3)-transcript.md').exists()
         assert len(r2['images']) == 2, r2['images']
         assert r2['images'][0] == 'Assets/Attachments/2026-12/20261203-100000-01.jpg'

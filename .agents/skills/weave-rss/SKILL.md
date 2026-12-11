@@ -1,6 +1,6 @@
 ---
 name: weave-rss
-description: 从 Obsidian RSS Dashboard 插件已拉取的未读订阅中，按用户的题材偏好用 AI 筛选出高价值文章，自动抓取全文、按时间戳下载图片到本地、保存原档并填好摘要/标签/学习建议，写入 Weave/Inbox/。用户说"筛一下 RSS"、"看看新订阅"、"处理 RSS"、"预览 RSS"、"拉一下订阅"时使用。
+description: 从 Obsidian RSS Dashboard 插件已拉取的未读订阅中，按用户的题材偏好用 AI 筛选出高价值文章，自动抓取全文、按时间戳下载图片到本地、保存原档并填好摘要/标签/学习建议，写入 Assets/Inbox/。用户说"筛一下 RSS"、"看看新订阅"、"处理 RSS"、"预览 RSS"、"拉一下订阅"时使用。
 ---
 
 # weave-rss：筛选 RSS Dashboard 未读文章并写入 Inbox
@@ -53,11 +53,11 @@ description: 从 Obsidian RSS Dashboard 插件已拉取的未读订阅中，按�
        ]
      }
      ```
-  2. 运行导入（脚本会自动抓全文、下载图片到 `Assets/Attachments/YYYY-MM/YYYYMMDD-HHmmss-01.ext`、保存原档到 `Assets/Attachments/Clips/`、写入 `Weave/Inbox/`、记录 `seen.json` 并追加 `Assets/System/Logs/`）：
+  2. 运行导入（脚本会自动抓全文、下载图片到 `Assets/Attachments/YYYY-MM/YYYYMMDD-HHmmss-01.ext`、保存原档到 `Assets/Attachments/Clips/`、写入 `Assets/Inbox/`、记录 `seen.json` 并追加 `Assets/System/Logs/`）：
      ```powershell
      node packages/rss/dist/cli.mjs import --plan packages/rss/data/last-plan.json
      ```
-  3. 如果入选文章抓取到了比简介丰富得多的全文，顺手读一遍刚写入的 `Inbox/<标题>.md`，如发现原摘要偏浅或遗漏关键结论，补充完善 `summary` 和 `> [!abstract] AI 摘要` 要点（不要改动 `status: inbox`，不要动正文）。
+  3. 如果入选文章抓取到了比简介丰富得多的全文，顺手读一遍刚写入的 `Assets/Inbox/<标题>.md`，如发现原摘要偏浅或遗漏关键结论，补充完善 `summary` 和 `> [!abstract] AI 摘要` 要点（不要改动 `status: inbox`，不要动正文）。
 
 ### 4. 报告
 用表格汇报入选文章：

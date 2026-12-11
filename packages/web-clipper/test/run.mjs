@@ -180,7 +180,7 @@ await test('占位符替换：成功的用本地嵌入，失败的还原链接',
 });
 
 await test('saveClip：查重名、写图片、原档、笔记（模拟 Local REST API）', async () => {
-  const files = new Map([['Inbox/微信文章标题.md', 'old']]);
+  const files = new Map([['Assets/Inbox/微信文章标题.md', 'old']]);
   const calls = [];
   const apiFetch = async (url, init = {}) => {
     const u = new URL(url);
@@ -208,12 +208,12 @@ await test('saveClip：查重名、写图片、原档、笔记（模拟 Local RE
   });
 
   assert.equal(res.ok, true);
-  assert.equal(res.path, 'Inbox/微信文章标题 (2).md');
+  assert.equal(res.path, 'Assets/Inbox/微信文章标题 (2).md');
   assert.equal(res.imagesSaved, 1);
   assert.equal(res.imagesFailed, 1);
   assert.ok(files.has('Assets/Attachments/2026-11/20261130-090512-01.png'));
   assert.ok(files.has('Assets/Attachments/Clips/微信文章标题 (2).html'));
-  const note = files.get('Inbox/微信文章标题 (2).md');
+  const note = files.get('Assets/Inbox/微信文章标题 (2).md');
   assert.match(note, /^---\ntype: source\norigin: clip\nstatus: inbox\ncreated: 2026-11-30\n/);
   assert.match(note, /source: "https:\/\/mp\.weixin\.qq\.com\/s\/abc"/);
   assert.match(note, /author: "某公众号"/);
@@ -222,7 +222,7 @@ await test('saveClip：查重名、写图片、原档、笔记（模拟 Local RE
   assert.match(note, /!\[\[Assets\/Attachments\/2026-11\/20261130-090512-01\.png\]\]/);
   assert.match(note, /!\[\]\(https:\/\/mmbiz\.qpic\.cn\/def\/640\?wx_fmt=jpeg\)/);
   // 笔记最后写
-  assert.equal(calls.at(-1), 'PUT Inbox/微信文章标题 (2).md');
+  assert.equal(calls.at(-1), 'PUT Assets/Inbox/微信文章标题 (2).md');
   fs.writeFileSync(path.join(outDir, 'unit-wechat-note.md'), note);
 });
 
@@ -295,7 +295,7 @@ await test('B 站字幕：MD5 / WBI 签名 / URL 解析 / 字幕合并与 video 
   const saved = await lib.saveClip(clip, {}, lib.DEFAULT_SETTINGS, { client, now: new Date(2026, 11, 3, 14, 0, 0) });
   assert.equal(saved.ok, true);
   assert.ok(files.has('Assets/Attachments/Clips/曝光三要素教程-transcript.md'));
-  const note = files.get('Inbox/曝光三要素教程.md');
+  const note = files.get('Assets/Inbox/曝光三要素教程.md');
   assert.match(note, /origin: video\nstatus: inbox/);
   assert.match(note, /original: "\[\[Assets\/Attachments\/Clips\/曝光三要素教程-transcript\.md\]\]"/);
 });

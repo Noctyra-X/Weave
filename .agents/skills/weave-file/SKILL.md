@@ -26,8 +26,8 @@ description: Weave（思纬）Vault 的 AI 入库关口。把 Inbox 和 Workbenc
 
 ## 1. 移动 `learning` 的资料
 
-`moveToWorkbench` 里的文件：从 `Inbox/` 移到 `Workbench/`，只更新 `updated`，其它不动。
-- CLI 模式：`obsidian vault=Weave move path="Inbox/<文件名>.md" to="Workbench/"`
+`moveToWorkbench` 里的文件：从 `Assets/Inbox/` 移到 `Workbench/`，只更新 `updated`，其它不动。
+- CLI 模式：`obsidian vault=Weave move path="Assets/Inbox/<文件名>.md" to="Workbench/"`
 - 文件模式：直接移动文件
 
 ## 2. 逐个处理 `ready` 的文件
@@ -96,8 +96,8 @@ obsidian vault=Weave move path="Workbench/新标题.md" to="Notes/<分类>/"
 ```markdown
 ## HH:mm weave-file
 - 移到 Workbench：[[A]]
-- 入库：[[B]]（source，topic/ai/agent）← Inbox/原文件名.md
-- 合并：Inbox/C.md → [[已有笔记]]
+- 入库：[[B]]（source，topic/ai/agent）← Assets/Inbox/原文件名.md
+- 合并：Assets/Inbox/C.md → [[已有笔记]]
 - 提议新标签：topic/xxx（用于 [[B]]）
 ```
 

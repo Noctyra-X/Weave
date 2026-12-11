@@ -28,7 +28,7 @@ def yaml_str(val: str) -> str:
 
 
 DEFAULT_VAULT_CONFIG = {
-    'inbox_folder': 'Inbox',
+    'inbox_folder': 'Assets/Inbox',
     'workbench_folder': 'Workbench',
     'notes_folder': 'Notes',
     'attachments_folder': 'Assets/Attachments',
