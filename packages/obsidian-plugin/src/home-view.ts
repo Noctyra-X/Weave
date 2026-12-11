@@ -77,7 +77,7 @@ const WIDGET_DEFS: Array<{ key: keyof HomeWidgetsConfig; label: string; icon: st
   { key: 'plans', label: '长期规划', icon: 'target' },
   { key: 'memo', label: '随手便签', icon: 'sticky-note' },
   { key: 'workbench', label: '正在学习', icon: 'book-open' },
-  { key: 'inbox', label: '待决定收件箱', icon: 'inbox' },
+  { key: 'inbox', label: '待决定收集箱', icon: 'inbox' },
   { key: 'commands', label: 'AI 快捷指令', icon: 'terminal' },
   { key: 'categories', label: '知识库分类', icon: 'folder-tree' },
   { key: 'recent', label: '最近动态', icon: 'clock' },
@@ -440,7 +440,7 @@ export class WeaveHomeView extends ItemView {
     const tabs: Array<{ id: HomeTab; label: string; icon: string; count?: number; accent?: boolean }> = [
       { id: 'overview', label: '总览', icon: 'layout-grid' },
       { id: 'plans', label: '规划', icon: 'target', count: openTaskCount },
-      { id: 'inbox', label: '收件箱', icon: 'inbox', count: m.inbox.length },
+      { id: 'inbox', label: '收集箱', icon: 'inbox', count: m.inbox.length },
       { id: 'workbench', label: '工作台', icon: 'book-open', count: m.workbench.length },
       { id: 'ready', label: '待入库', icon: 'rocket', count: m.ready.length, accent: m.ready.length > 0 },
       { id: 'notes', label: '知识库', icon: 'library', count: m.filed.length },
@@ -808,7 +808,7 @@ export class WeaveHomeView extends ItemView {
     const head = card.createDiv({ cls: 'weave-card-head' });
     const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
     iconEl(headLeft, 'inbox', 'weave-card-ico is-tone-blue');
-    headLeft.createSpan({ text: '收件箱', cls: 'weave-card-title' });
+    headLeft.createSpan({ text: '收集箱', cls: 'weave-card-title' });
     if (all.length > 0) headLeft.createSpan({ text: String(all.length), cls: 'weave-card-count' });
 
     const headRight = head.createDiv({ cls: 'weave-card-head-right' });
@@ -844,7 +844,7 @@ export class WeaveHomeView extends ItemView {
       : all;
 
     if (!filtered.length) {
-      this.renderEmptyState(card, 'sparkles', all.length ? '无推荐项' : '收件箱已清空');
+      this.renderEmptyState(card, 'sparkles', all.length ? '无推荐项' : '收集箱已清空');
       return;
     }
 
@@ -2137,7 +2137,7 @@ export class WeaveHomeView extends ItemView {
   }
 
   // ══════════════════════════════════════════════════
-  // 3. 独立视图：收件箱 / 工作台 / 待入库 / 知识库
+  // 3. 独立视图：收集箱 / 工作台 / 待入库 / 知识库
   // ══════════════════════════════════════════════════
   private renderInboxPanel(el: HTMLElement): void {
     const all = this.currentModel.inbox;
@@ -2189,7 +2189,7 @@ export class WeaveHomeView extends ItemView {
     });
 
     if (!filtered.length) {
-      this.renderEmptyState(el, 'inbox', all.length ? '无匹配资料' : '收件箱已清空');
+      this.renderEmptyState(el, 'inbox', all.length ? '无匹配资料' : '收集箱已清空');
       return;
     }
 
@@ -2462,7 +2462,7 @@ export class WeaveHomeView extends ItemView {
       const isLearning = item.status === 'learning' || item.type === 'source';
       titleLine.createSpan({ text: isLearning ? '学习中' : '草稿', cls: `weave-tag-pill ${isLearning ? 'is-warn' : 'is-purple'}` });
     } else if (mode === 'ready') {
-      titleLine.createSpan({ text: item.zone === 'inbox' ? '收件箱' : '工作台', cls: 'weave-tag-pill is-muted' });
+      titleLine.createSpan({ text: item.zone === 'inbox' ? '收集箱' : '工作台', cls: 'weave-tag-pill is-muted' });
     } else if (item.category) {
       titleLine.createSpan({ text: item.category, cls: 'weave-tag-pill is-green' });
     }

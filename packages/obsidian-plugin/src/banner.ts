@@ -9,7 +9,7 @@ function statusMeta(ctx: NoteContext): { text: string; tone: string } {
   if (ctx.status === 'ready') return { text: '待入库', tone: 'green' };
   if (ctx.zone === 'inbox') {
     if (ctx.status === 'learning') return { text: '待移入', tone: 'orange' };
-    return ctx.needsTriage ? { text: '待摘要', tone: 'muted' } : { text: '收件箱', tone: 'blue' };
+    return ctx.needsTriage ? { text: '待摘要', tone: 'muted' } : { text: '收集箱', tone: 'blue' };
   }
   if (ctx.status === 'learning' || ctx.type === 'source') return { text: '学习中', tone: 'orange' };
   return { text: '草稿', tone: 'purple' };
