@@ -285,7 +285,7 @@ export class WeaveHomeView extends ItemView {
       const cache = this.app.metadataCache.getFileCache(pf);
       const md = await this.app.vault.read(pf);
       if (token !== this.renderToken) return;
-      loadedPlans.push(parsePlanNote(pf.path, pf.basename, cache?.frontmatter, md, pf.stat.mtime));
+      loadedPlans.push(parsePlanNote(pf.path, pf.basename, cache?.frontmatter, md, pf.stat.mtime, pf.stat.ctime));
     }
     this.plansList = sortPlanItems(loadedPlans);
 

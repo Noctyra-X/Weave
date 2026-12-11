@@ -1067,6 +1067,7 @@ export interface PlanItem {
   percent: number;
   milestones: PlanMilestone[];
   mtime: number;
+  ctime: number;
 }
 
 const DEFAULT_TASKS_SKELETON = `---
@@ -1707,6 +1708,7 @@ export function parsePlanNote(
   fm: FrontmatterLike | null | undefined,
   content: string,
   mtime = 0,
+  ctime = 0,
 ): PlanItem {
   const rawStatus = str(fm?.status).toLowerCase();
   const status: PlanStatus = rawStatus === 'paused' || rawStatus === 'done' ? rawStatus : 'active';
@@ -1825,10 +1827,11 @@ export function parsePlanNote(
     percent,
     milestones,
     mtime,
+    ctime,
   };
 }
 
-/** 按状态分组，组内优先按 frontmatter 的 order 升序，未设 order 的按修改时间倒序 */
+/** 按状态分组，组内优先按 frontmatter 的 order 升序，未设 order 的按创建时间升序固定排列（编辑子任务不会乱跳） */
 export function sortPlanItems(plans: PlanItem[]): PlanItem[] {
   const statusOrder: Record<PlanStatus, number> = { active: 0, paused: 1, done: 2 };
   return [...plans].sort((a, b) => {
@@ -1838,7 +1841,8 @@ export function sortPlanItems(plans: PlanItem[]): PlanItem[] {
     const bHas = b.order !== null;
     if (aHas && bHas && a.order !== b.order) return (a.order as number) - (b.order as number);
     if (aHas !== bHas) return aHas ? -1 : 1;
-    return b.mtime - a.mtime;
+    if (a.ctime !== b.ctime) return a.ctime - b.ctime;
+    return a.basename.localeCompare(b.basename, 'zh-CN');
   });
 }
 
