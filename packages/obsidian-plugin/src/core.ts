@@ -1523,6 +1523,141 @@ export function renameTaskLineInMarkdown(
   return lines.join('\n');
 }
 
+/** 拖动调整 Tasks.md 中单条待办的顺序（也支持在「今日聚焦」与「近期清单」之间拖放） */
+export function moveTaskLineInMarkdown(
+  md: string,
+  fromLineIndex: number,
+  targetLineIndex: number,
+  position: 'before' | 'after' = 'before',
+  todayStr: string = localDate(),
+): string {
+  const lines = String(md || '').split(/\r?\n/);
+  if (
+    fromLineIndex === targetLineIndex ||
+    fromLineIndex < 0 ||
+    fromLineIndex >= lines.length ||
+    targetLineIndex < 0 ||
+    targetLineIndex >= lines.length
+  ) {
+    return md;
+  }
+  if (!TASK_LINE_RE.test(lines[fromLineIndex]) || !TASK_LINE_RE.test(lines[targetLineIndex])) {
+    return md;
+  }
+
+  const [moved] = lines.splice(fromLineIndex, 1);
+  const adjTarget = targetLineIndex > fromLineIndex ? targetLineIndex - 1 : targetLineIndex;
+  const insertAt = position === 'after' ? adjTarget + 1 : adjTarget;
+  lines.splice(insertAt, 0, moved);
+
+  // 确保任务行若紧贴下方 ## 标题，自动留一个空行
+  const nextLine = lines[insertAt + 1];
+  if (nextLine !== undefined && /^#{2,3}\s+/.test(nextLine.trim())) {
+    lines.splice(insertAt + 1, 0, '');
+  }
+
+  updateTasksFrontmatterDate(lines, todayStr);
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
+function findTaskBlockEnd(lines: string[], startIndex: number): number {
+  const baseIndent = measureIndent(lines[startIndex]);
+  let end = startIndex;
+  for (let i = startIndex + 1; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) break;
+    if (/^#{1,6}\s+/.test(trimmed)) break;
+    if (measureIndent(lines[i]) <= baseIndent) break;
+    end = i;
+  }
+  return end;
+}
+
+function syncAllParentCheckboxes(lines: string[]): void {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (!TASK_LINE_RE.test(lines[i])) continue;
+    const parentIndent = measureIndent(lines[i]);
+    let childCount = 0;
+    let doneCount = 0;
+    let firstChildIndent = -1;
+    for (let j = i + 1; j < lines.length; j++) {
+      const trimmed = lines[j].trim();
+      if (!trimmed) continue;
+      if (/^#{1,6}\s+/.test(trimmed)) break;
+      const ind = measureIndent(lines[j]);
+      if (ind <= parentIndent) break;
+      const m = lines[j].match(TASK_LINE_RE);
+      if (!m) continue;
+      if (firstChildIndent === -1) firstChildIndent = ind;
+      if (ind === firstChildIndent) {
+        childCount++;
+        if (m[2].toLowerCase() === 'x') doneCount++;
+      }
+    }
+    if (childCount > 0) {
+      lines[i] = setTaskLineChecked(lines[i], doneCount === childCount);
+    }
+  }
+}
+
+/** 拖动调整规划里程碑或子任务的顺序（整棵子树一起移动，跨层级拖放自动对齐缩进并同步父勾选状态） */
+export function moveMilestoneBlockInMarkdown(
+  md: string,
+  fromLineIndex: number,
+  targetLineIndex: number,
+  position: 'before' | 'after' = 'before',
+  todayStr: string = localDate(),
+): string {
+  const lines = String(md || '').split(/\r?\n/);
+  if (
+    fromLineIndex === targetLineIndex ||
+    fromLineIndex < 0 ||
+    fromLineIndex >= lines.length ||
+    targetLineIndex < 0 ||
+    targetLineIndex >= lines.length
+  ) {
+    return md;
+  }
+  if (!TASK_LINE_RE.test(lines[fromLineIndex]) || !TASK_LINE_RE.test(lines[targetLineIndex])) {
+    return md;
+  }
+
+  const fromBlockEnd = findTaskBlockEnd(lines, fromLineIndex);
+  // 禁止把父任务拖到自己的后代节点上
+  if (targetLineIndex >= fromLineIndex && targetLineIndex <= fromBlockEnd) {
+    return md;
+  }
+
+  const fromIndent = measureIndent(lines[fromLineIndex]);
+  const targetIndent = measureIndent(lines[targetLineIndex]);
+  const targetBlockEnd = findTaskBlockEnd(lines, targetLineIndex);
+  const rawInsertAt = position === 'after' ? targetBlockEnd + 1 : targetLineIndex;
+  const blockLen = fromBlockEnd - fromLineIndex + 1;
+
+  // 若拖拽前后位置和缩进都完全没变，直接跳过
+  if (fromIndent === targetIndent && (rawInsertAt === fromLineIndex || rawInsertAt === fromBlockEnd + 1)) {
+    return md;
+  }
+
+  const indentDelta = targetIndent - fromIndent;
+  const extracted = lines.splice(fromLineIndex, blockLen).map((line) => {
+    const nextInd = Math.max(0, measureIndent(line) + indentDelta);
+    return `${' '.repeat(nextInd)}${line.trimStart()}`;
+  });
+
+  const insertAt = rawInsertAt > fromBlockEnd ? rawInsertAt - blockLen : rawInsertAt;
+  lines.splice(insertAt, 0, ...extracted);
+
+  const afterLine = lines[insertAt + extracted.length];
+  if (afterLine !== undefined && /^#{2,3}\s+/.test(afterLine.trim())) {
+    lines.splice(insertAt + extracted.length, 0, '');
+  }
+
+  syncAllParentCheckboxes(lines);
+  updateTasksFrontmatterDate(lines, todayStr);
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
 /** 删除 Tasks.md 或规划笔记中指定行号的待办 / 里程碑（若为父任务则连同嵌套子任务一并删除） */
 export function removeTaskLineFromMarkdown(
   md: string,

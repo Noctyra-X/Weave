@@ -128,6 +128,10 @@ export class WeaveHomeView extends ItemView {
   private activeSubtaskParent: { planPath: string; parentLineIndex: number } | null = null;
   private pendingFocusKey: string | null = null;
   private collapsedMilestones = new Set<string>();
+  private dragState:
+    | { kind: 'task'; lineIndex: number }
+    | { kind: 'milestone'; planPath: string; lineIndex: number }
+    | null = null;
   private showCustomizer = false;
   private calYear = new Date().getFullYear();
   private calMonth = new Date().getMonth();
@@ -1167,6 +1171,7 @@ export class WeaveHomeView extends ItemView {
 
   private renderFocusedMilestoneRow(parent: HTMLElement, plan: PlanItem, ms: PlanMilestone): void {
     const row = parent.createDiv({ cls: 'weave-task-row' });
+    row.createSpan({ cls: 'weave-drag-spacer' });
 
     const cb = row.createEl('button', {
       type: 'button',
@@ -1231,6 +1236,21 @@ export class WeaveHomeView extends ItemView {
     const todayStr = localDate();
     const isOverdue = !task.done && Boolean(task.dueDate) && task.dueDate < todayStr;
     const row = parent.createDiv({ cls: `weave-task-row${task.done ? ' is-done' : ''}` });
+
+    if (!task.done) {
+      const grip = row.createSpan({ cls: 'weave-drag-handle', attr: { title: '拖动排序' } });
+      setIcon(grip, 'grip-vertical');
+      this.attachRowDragDrop(
+        row,
+        { kind: 'task', lineIndex: task.lineIndex },
+        (st) => st.kind === 'task' && st.lineIndex !== task.lineIndex,
+        (st, pos) => {
+          if (st.kind === 'task') {
+            void this.plugin.reorderTaskItem(st.lineIndex, task.lineIndex, pos);
+          }
+        },
+      );
+    }
 
     const cb = row.createEl('button', {
       type: 'button',
@@ -1439,7 +1459,7 @@ export class WeaveHomeView extends ItemView {
     const focusKey = `plan-sub:${planPath}:${parentMs.lineIndex}`;
     const wrap = parent.createDiv({ cls: 'weave-plan-sub-add-row' });
     const level = Math.min(parentMs.depth + 1, 3);
-    wrap.style.marginLeft = `${level * 18}px`;
+    wrap.style.marginLeft = `${level * 24}px`;
 
     const input = wrap.createEl('input', {
       type: 'text',
@@ -1508,6 +1528,71 @@ export class WeaveHomeView extends ItemView {
     });
   }
 
+  private attachRowDragDrop(
+    row: HTMLElement,
+    dragInfo: { kind: 'task'; lineIndex: number } | { kind: 'milestone'; planPath: string; lineIndex: number },
+    canDrop: (
+      state: { kind: 'task'; lineIndex: number } | { kind: 'milestone'; planPath: string; lineIndex: number },
+    ) => boolean,
+    onDrop: (
+      state: { kind: 'task'; lineIndex: number } | { kind: 'milestone'; planPath: string; lineIndex: number },
+      position: 'before' | 'after',
+    ) => void,
+  ): void {
+    row.draggable = true;
+
+    row.addEventListener('dragstart', (evt) => {
+      if (row.querySelector('input')) {
+        evt.preventDefault();
+        return;
+      }
+      this.dragState = dragInfo;
+      row.addClass('is-dragging');
+      if (evt.dataTransfer) {
+        evt.dataTransfer.effectAllowed = 'move';
+        evt.dataTransfer.setData('text/plain', String(dragInfo.lineIndex));
+      }
+    });
+
+    row.addEventListener('dragend', () => {
+      this.dragState = null;
+      row.removeClass('is-dragging');
+      this.bodyEl?.querySelectorAll('.is-drop-before, .is-drop-after').forEach((el) => {
+        el.removeClass('is-drop-before');
+        el.removeClass('is-drop-after');
+      });
+    });
+
+    row.addEventListener('dragover', (evt) => {
+      if (!this.dragState || !canDrop(this.dragState)) return;
+      evt.preventDefault();
+      if (evt.dataTransfer) evt.dataTransfer.dropEffect = 'move';
+      const rect = row.getBoundingClientRect();
+      const isBefore = evt.clientY < rect.top + rect.height / 2;
+      row.toggleClass('is-drop-before', isBefore);
+      row.toggleClass('is-drop-after', !isBefore);
+    });
+
+    row.addEventListener('dragleave', (evt) => {
+      const related = evt.relatedTarget as Node | null;
+      if (related && row.contains(related)) return;
+      row.removeClass('is-drop-before');
+      row.removeClass('is-drop-after');
+    });
+
+    row.addEventListener('drop', (evt) => {
+      if (!this.dragState || !canDrop(this.dragState)) return;
+      evt.preventDefault();
+      const st = this.dragState;
+      this.dragState = null;
+      const rect = row.getBoundingClientRect();
+      const pos: 'before' | 'after' = evt.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+      row.removeClass('is-drop-before');
+      row.removeClass('is-drop-after');
+      onDrop(st, pos);
+    });
+  }
+
   private attachInlineEdit(
     textEl: HTMLElement,
     currentText: string,
@@ -1518,6 +1603,10 @@ export class WeaveHomeView extends ItemView {
       evt.stopPropagation();
       const parent = textEl.parentElement;
       if (!parent) return;
+
+      const dragRow = textEl.closest<HTMLElement>('.weave-task-row, .weave-plan-ms-row');
+      const wasDraggable = dragRow?.draggable ?? false;
+      if (dragRow) dragRow.draggable = false;
 
       const input = parent.doc.createElement('input');
       input.type = 'text';
@@ -1531,6 +1620,7 @@ export class WeaveHomeView extends ItemView {
       const finish = (commit: boolean) => {
         if (finished) return;
         finished = true;
+        if (dragRow) dragRow.draggable = wasDraggable;
         const next = input.value.trim();
         if (commit && next && next !== currentText) {
           onSave(next);
@@ -1563,13 +1653,33 @@ export class WeaveHomeView extends ItemView {
       cls: `weave-plan-ms-row${ms.done ? ' is-done' : ''}${ms.depth > 0 ? ' is-subtask' : ''}${ms.hasChildren ? ' is-parent' : ''}`,
     });
     if (ms.depth > 0) {
-      row.style.marginLeft = `${Math.min(ms.depth, 3) * 18}px`;
+      row.style.marginLeft = `${Math.min(ms.depth, 3) * 24}px`;
     }
 
+    if (!ms.done) {
+      const grip = row.createSpan({ cls: 'weave-drag-handle', attr: { title: '拖动排序（可连同子任务一起拖动）' } });
+      setIcon(grip, 'grip-vertical');
+      this.attachRowDragDrop(
+        row,
+        { kind: 'milestone', planPath, lineIndex: ms.lineIndex },
+        (st) => st.kind === 'milestone' && st.planPath === planPath && st.lineIndex !== ms.lineIndex,
+        (st, pos) => {
+          if (st.kind === 'milestone') {
+            this.activeSubtaskParent = null;
+            void this.plugin.reorderPlanMilestone(planPath, st.lineIndex, ms.lineIndex, pos);
+          }
+        },
+      );
+    } else {
+      row.createSpan({ cls: 'weave-drag-spacer' });
+    }
+
+    // 统一预留固定宽度的折叠槽位，保证同级里程碑复选框严格垂直对齐，不会出现「平级看起来像子任务」的错觉
+    const foldSlot = row.createSpan({ cls: 'weave-plan-fold-slot' });
     if (ms.hasChildren) {
       const foldKey = `${planPath}::${ms.depth}::${ms.text}`;
       const isCollapsed = this.collapsedMilestones.has(foldKey);
-      const foldBtn = row.createEl('button', {
+      const foldBtn = foldSlot.createEl('button', {
         type: 'button',
         cls: 'weave-plan-fold-btn',
         attr: { title: isCollapsed ? '展开子任务' : '收起子任务' },

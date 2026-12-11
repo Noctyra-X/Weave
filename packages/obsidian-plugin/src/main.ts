@@ -10,6 +10,8 @@ import {
   computeTransition,
   localDate,
   mergeConfigFromFrontmatter,
+  moveMilestoneBlockInMarkdown,
+  moveTaskLineInMarkdown,
   moveTaskSectionInMarkdown,
   normalizeFolder,
   parseSharedConfig,
@@ -527,6 +529,20 @@ export default class WeavePlugin extends Plugin {
     await this.refreshHomeViewsNow();
   }
 
+  async reorderTaskItem(
+    fromLineIndex: number,
+    targetLineIndex: number,
+    position: 'before' | 'after',
+  ): Promise<void> {
+    const file = await this.ensureTasksFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      moveTaskLineInMarkdown(content, fromLineIndex, targetLineIndex, position, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
   async togglePlanMilestone(filePath: string, lineIndex: number): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(filePath);
     if (!(file instanceof TFile)) return;
@@ -590,6 +606,22 @@ export default class WeavePlugin extends Plugin {
     this.markSelfWrite(file.path);
     await this.app.vault.process(file, (content) =>
       renameTaskLineInMarkdown(content, lineIndex, clean, localDate()),
+    );
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async reorderPlanMilestone(
+    filePath: string,
+    fromLineIndex: number,
+    targetLineIndex: number,
+    position: 'before' | 'after',
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(filePath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) =>
+      moveMilestoneBlockInMarkdown(content, fromLineIndex, targetLineIndex, position, localDate()),
     );
     this.markSelfWrite(file.path);
     await this.refreshHomeViewsNow();

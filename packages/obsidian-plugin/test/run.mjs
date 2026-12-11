@@ -422,6 +422,40 @@ await test('Tasks & Plans：纯 Markdown 待办增改勾移与长期规划进度
   const rAfter = core.parseTasksMarkdown(renameMd);
   assert.equal(rAfter.next[0].text, '新任务名');
   assert.equal(rAfter.next[0].dueDate, '2026-12-20');
+
+  // 拖动排序：日常待办同区重排 + 规划里程碑整棵子树拖动 & 子任务排序
+  let sortTasksMd = core.buildEmptyTasksMarkdown('2026-12-11');
+  sortTasksMd = core.addTaskToMarkdown(sortTasksMd, '任务B', 'next', '', '2026-12-11');
+  sortTasksMd = core.addTaskToMarkdown(sortTasksMd, '任务A', 'next', '', '2026-12-11');
+  let st = core.parseTasksMarkdown(sortTasksMd);
+  assert.deepEqual(st.next.map((t) => t.text), ['任务A', '任务B']);
+  sortTasksMd = core.moveTaskLineInMarkdown(sortTasksMd, st.next[1].lineIndex, st.next[0].lineIndex, 'before', '2026-12-11');
+  st = core.parseTasksMarkdown(sortTasksMd);
+  assert.deepEqual(st.next.map((t) => t.text), ['任务B', '任务A']);
+
+  let sortPlanMd = core.renderPlanTemplate(null, 'quarter', '', '2026-12-11', '', ['平台功能介绍', 'Agent控制增强']);
+  let sp = core.parsePlanNote('Assets/Plans/排序.md', '排序', { status: 'active', horizon: 'quarter' }, sortPlanMd, 100);
+  sortPlanMd = core.addSubtaskToMarkdown(sortPlanMd, sp.milestones[1].lineIndex, '画布控制', '2026-12-11');
+  sortPlanMd = core.addSubtaskToMarkdown(sortPlanMd, sp.milestones[1].lineIndex, '全面优化', '2026-12-11');
+  sp = core.parsePlanNote('Assets/Plans/排序.md', '排序', { status: 'active', horizon: 'quarter' }, sortPlanMd, 100);
+
+  // 把带 2 个子任务的「Agent控制增强」拖到「平台功能介绍」上方 → 整棵子树一起上移
+  sortPlanMd = core.moveMilestoneBlockInMarkdown(sortPlanMd, sp.milestones[1].lineIndex, sp.milestones[0].lineIndex, 'before', '2026-12-11');
+  sp = core.parsePlanNote('Assets/Plans/排序.md', '排序', { status: 'active', horizon: 'quarter' }, sortPlanMd, 100);
+  assert.deepEqual(sp.milestones.map((m) => m.text), ['Agent控制增强', '画布控制', '全面优化', '平台功能介绍']);
+  assert.equal(sp.milestones[1].depth, 1);
+  assert.equal(sp.milestones[3].depth, 0);
+
+  // 子任务内部排序：把「全面优化」拖到「画布控制」前面
+  sortPlanMd = core.moveMilestoneBlockInMarkdown(sortPlanMd, sp.milestones[2].lineIndex, sp.milestones[1].lineIndex, 'before', '2026-12-11');
+  sp = core.parsePlanNote('Assets/Plans/排序.md', '排序', { status: 'active', horizon: 'quarter' }, sortPlanMd, 100);
+  assert.deepEqual(sp.milestones.map((m) => m.text), ['Agent控制增强', '全面优化', '画布控制', '平台功能介绍']);
+
+  // 把「平台功能介绍」拖到「Agent控制增强」后方（有子任务）→ 应落到整棵子树末尾而非插进子任务里
+  sortPlanMd = core.moveMilestoneBlockInMarkdown(sortPlanMd, sp.milestones[3].lineIndex, sp.milestones[0].lineIndex, 'after', '2026-12-11');
+  sp = core.parsePlanNote('Assets/Plans/排序.md', '排序', { status: 'active', horizon: 'quarter' }, sortPlanMd, 100);
+  assert.deepEqual(sp.milestones.map((m) => m.text), ['Agent控制增强', '全面优化', '画布控制', '平台功能介绍']);
+  assert.equal(sp.milestones[3].depth, 0);
 });
 
 console.log(`\n${passed} 通过，${failed} 失败`);
