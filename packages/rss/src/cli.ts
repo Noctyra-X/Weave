@@ -69,7 +69,25 @@ const defaultVaultDir = readUserVaultPath()
       : path.join(repoRoot, 'Weave'));
 const VAULT = path.resolve(String(flags.vault || process.env.WEAVE_VAULT || process.env.PKM_VAULT || defaultVaultDir));
 const VAULT_CFG = loadVaultConfig(VAULT);
-const SEEN_PATH = path.resolve(String(flags.seen || path.join(pkgRoot, 'data', 'seen.json')));
+const LEGACY_SEEN_PATH = path.join(pkgRoot, 'data', 'seen.json');
+function resolveSeenPath(): string {
+  if (flags.seen) return path.resolve(String(flags.seen));
+  if (fs.existsSync(VAULT)) {
+    const vaultSystemDir = path.join(VAULT, 'Assets', 'System');
+    const vaultSeenPath = path.join(vaultSystemDir, 'rss-seen.json');
+    if (!fs.existsSync(vaultSeenPath) && fs.existsSync(LEGACY_SEEN_PATH)) {
+      try {
+        fs.mkdirSync(vaultSystemDir, { recursive: true });
+        fs.copyFileSync(LEGACY_SEEN_PATH, vaultSeenPath);
+      } catch {
+        // ignore migration error, will write directly on next save
+      }
+    }
+    return vaultSeenPath;
+  }
+  return LEGACY_SEEN_PATH;
+}
+const SEEN_PATH = resolveSeenPath();
 const DAYS = Number(flags.days ?? process.env.RSS_MAX_AGE_DAYS ?? VAULT_CFG.rss_days);
 const LIMIT = Number(flags.limit ?? 50);
 const MAX_SELECT = Number(flags.max ?? process.env.RSS_MAX_SELECT ?? VAULT_CFG.rss_max_select);

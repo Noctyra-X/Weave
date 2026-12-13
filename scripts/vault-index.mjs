@@ -746,6 +746,52 @@ function checkUpdateStatus({ forceRemote = false, skipRemote = false } = {}) {
   };
 }
 
+function readRecentLogs(maxEntries = 5, maxItemsPerEntry = 5) {
+  if (!VAULT || !fs.existsSync(VAULT)) return [];
+  const cfg = loadConfig();
+  const logsDir = path.join(VAULT, ...cfg.logs_folder.split('/'));
+  if (!fs.existsSync(logsDir)) return [];
+
+  const files = fs
+    .readdirSync(logsDir)
+    .filter((f) => /^\d{4}-\d{2}-\d{2}\.md$/.test(f))
+    .sort()
+    .reverse();
+
+  const entries = [];
+  for (const file of files) {
+    const date = file.slice(0, 10);
+    const lines = fs.readFileSync(path.join(logsDir, file), 'utf8').split(/\r?\n/);
+    const dayEntries = [];
+    let current = null;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      const hm = line.match(/^##\s+(\d{2}:\d{2})\s+(.+)$/);
+      if (hm) {
+        current = { date, time: hm[1], action: hm[2].trim(), items: [] };
+        dayEntries.push(current);
+        continue;
+      }
+      if (current && line.startsWith('- ')) {
+        current.items.push(line.slice(2).trim());
+      }
+    }
+    // 同一天里最新的操作排在最前面
+    for (let i = dayEntries.length - 1; i >= 0; i--) {
+      const e = dayEntries[i];
+      entries.push({
+        date: e.date,
+        time: e.time,
+        action: e.action,
+        itemCount: e.items.length,
+        items: e.items.slice(0, maxItemsPerEntry),
+      });
+      if (entries.length >= maxEntries) return entries;
+    }
+  }
+  return entries;
+}
+
 function cmdWhere() {
   const exists = Boolean(VAULT && fs.existsSync(VAULT));
   const hasConfigNote = exists && fs.existsSync(path.join(VAULT, 'Assets', 'System', 'Config.md'));
@@ -757,6 +803,7 @@ function cmdWhere() {
     forceRemote: Boolean(flags.force),
     skipRemote: Boolean(flags['no-update-check']),
   });
+  const recentLogs = exists ? readRecentLogs(5, 5) : [];
   return {
     configured: binding.configured,
     source: binding.source,
@@ -771,6 +818,7 @@ function cmdWhere() {
     configFile: USER_CONFIG_FILE,
     repoPath: repoRoot,
     update,
+    recentLogs,
   };
 }
 

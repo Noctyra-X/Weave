@@ -15,6 +15,7 @@
 - **自动更新检查**：`where` 会同时返回 `update` 字段（本地 0ms 校验插件部署差异 + 30 分钟缓存的 GitHub 远端检查，断网静默跳过）。
   - 若 `update.remoteBehind > 0`：在回复开头用一句话提示用户「GitHub 有 N 个新提交（`remoteLatestSummary`），是否先运行 `node scripts/bootstrap.mjs --update` 同步最新代码并重新部署插件？」，**不要静默强制 `git pull`**，经用户确认后再执行。
   - 若仅 `update.pluginNeedsDeploy === true`（本地仓库插件代码比笔记库里已部署的版本新，例如刚拉完代码）：提示用户或运行 `node scripts/bootstrap.mjs --skip-install` 同步部署到笔记库，并提醒在 Obsidian 按 `Ctrl+R` 重载。
+- **跨设备近期日志**：`where` 同时返回 `recentLogs`（最近 5 次 `Assets/System/Logs/` 里的 AI 操作摘要），便于多电脑切换时直接承接上一台设备刚完成的操作、避免重复处理。
 - 下文目录均相对于 `where` 返回的 `<vaultPath>`，Obsidian CLI 参数用 `vault=<vaultName>`（由 `where` / `cli-check` 返回）。
 
 ## 1. 目录
