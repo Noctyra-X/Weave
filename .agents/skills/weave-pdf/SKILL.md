@@ -43,7 +43,7 @@ description: 读取本地 PDF（文字版、扫描版、混合版论文/报告/�
   "pdfFile": "<原 PDF 绝对路径>"
 }
 ```
-> 排版严格遵循 `node scripts/vault-index.mjs config` 返回的 **`note_style` 与 `note_style_guide`**（用户可在 Obsidian Weave 设置里随时切换），并叠加 `preferences.md` 里的写作偏好（不要擅自添加加粗符号 `**...**`）。
+> 排版严格遵循 `node scripts/vault-index.mjs config` 返回的 **`note_style` 与 `note_style_guide`**（用户可在 Obsidian Weave 设置里随时切换），并叠加 `preferences.md` 里的写作偏好（不要擅自添加加粗符号 `**...**`）。对关键图表或核心页，可用 Obsidian 原生页码链接 `[[Assets/Attachments/PDF/<标题>.pdf#page=8|p. 8]]` 或嵌入 `![[Assets/Attachments/PDF/<标题>.pdf#page=8]]` 直达对应页。
 运行写入脚本（自动校验标签、防重名、复制原 PDF 到 `Assets/Attachments/PDF/`、写入 `Assets/Inbox/<标题>.md`、记 `Assets/System/Logs/`）：
 ```powershell
 python packages/media/scripts/write_note.py --plan packages/media/tmp/plan.json

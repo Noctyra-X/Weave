@@ -77,9 +77,9 @@ node scripts/vault-index.mjs duplicates "<路径>"
 
 先把 a~d 的内容改动都写进文件（还在原位置），**等 2 秒**让 Obsidian 重新索引，再改名、移动。
 
-**CLI 模式**（`vault=Weave` **必须放在第一个参数**，放在后面会被忽略并误作用在当前聚焦的另一个库上）：
+**CLI 模式**（`vault=Weave` **必须放在第一个参数**；`rename` 的 `name=` **必须带 `.md`** 防止版本号小数点被误判为后缀；执行后**必须检查 stdout 输出**出现 `Renamed:` / `Moved:` 而不能只看退出码 0）：
 ```powershell
-obsidian vault=Weave rename path="Workbench/未命名.md" name="新标题"    # 需要改名时
+obsidian vault=Weave rename path="Workbench/未命名.md" name="新标题.md"    # 需要改名时
 obsidian vault=Weave move path="Workbench/新标题.md" to="Notes/<分类>/"
 ```
 改名时 Obsidian 会自动更新所有指向它的链接；图片按年月存在 `Assets/Attachments/YYYY-MM/`，笔记改名无需移动或改名附件。**不要用 `obsidian delete`。**

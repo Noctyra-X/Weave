@@ -186,7 +186,7 @@ function main() {
   if (updateMode) {
     console.log('\n✔ Weave 同步更新完成！');
     if (vaultReady) {
-      console.log('  - 请在 Obsidian 中按 Ctrl+R 重载以加载最新插件。');
+      console.log('  - 若 Obsidian 未自动热重载，可按 Ctrl+R 手动刷新插件。');
     }
     if (clipperChanged && pulledCommits > 0) {
       console.log('  - 浏览器剪藏扩展有更新，请在 Chrome / Edge 扩展管理页点一下「刷新」。');

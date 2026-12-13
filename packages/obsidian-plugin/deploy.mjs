@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,7 +26,9 @@ function resolveVaultRoot() {
   return path.join(repoRoot, 'Weave');
 }
 
-const vaultPluginsDir = path.resolve(resolveVaultRoot(), '.obsidian', 'plugins', 'weave-workspace');
+const vaultRoot = resolveVaultRoot();
+const vaultName = path.basename(vaultRoot);
+const vaultPluginsDir = path.resolve(vaultRoot, '.obsidian', 'plugins', 'weave-workspace');
 
 fs.mkdirSync(vaultPluginsDir, { recursive: true });
 for (const file of ['main.js', 'manifest.json', 'styles.css']) {
@@ -37,3 +40,22 @@ for (const file of ['main.js', 'manifest.json', 'styles.css']) {
 }
 
 console.log(`✔ 已部署到 ${vaultPluginsDir}`);
+
+// 若 Obsidian 正在运行且开启了官方 CLI，自动热重载插件（注意：CLI 失败也可能返回 0，必须校验 stdout）
+const noReload = process.argv.includes('--no-reload');
+if (!noReload) {
+  try {
+    const res = spawnSync('obsidian', [`vault=${vaultName}`, 'plugin:reload', 'id=weave-workspace'], {
+      encoding: 'utf8',
+      timeout: 4000,
+    });
+    const out = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+    if (res.status === 0 && /Reloaded:\s*weave-workspace/i.test(out)) {
+      console.log(`✔ 已在 Obsidian（${vaultName}）自动热重载 weave-workspace`);
+    } else {
+      console.log('ℹ Obsidian 未运行或未开启 CLI，稍后在 Obsidian 按 Ctrl+R 即可加载最新插件。');
+    }
+  } catch {
+    console.log('ℹ 跳过自动热重载，稍后在 Obsidian 按 Ctrl+R 即可加载最新插件。');
+  }
+}
