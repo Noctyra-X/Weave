@@ -1,5 +1,11 @@
 import { App, PluginSettingTab, Setting } from 'obsidian';
-import { NOTE_STYLE_PRESETS, type CategoryRule, type NoteStyleId, type SharedConfig } from './core';
+import {
+  NOTE_STYLE_PRESETS,
+  type CategoryRule,
+  type HomeWidgetsConfig,
+  type NoteStyleId,
+  type SharedConfig,
+} from './core';
 import type WeavePlugin from './main';
 
 type SettingsTabId = 'general' | 'categories' | 'advanced';
@@ -129,6 +135,30 @@ export class WeaveSettingTab extends PluginSettingTab {
           await this.plugin.saveSettings();
         }),
       );
+
+    new Setting(el).setName('主页总览显示模块').setHeading();
+
+    const widgetDefs: Array<{ key: keyof HomeWidgetsConfig; name: string }> = [
+      { key: 'clockCalendar', name: '时钟与日历' },
+      { key: 'heatmap', name: '活跃热力图' },
+      { key: 'tasks', name: '待办清单' },
+      { key: 'plans', name: '长期规划' },
+      { key: 'memo', name: '随手便签' },
+      { key: 'workbench', name: '正在学习' },
+      { key: 'inbox', name: '待决定收集箱' },
+      { key: 'commands', name: 'AI 快捷指令' },
+      { key: 'categories', name: '知识库分类' },
+      { key: 'recent', name: '最近动态' },
+    ];
+
+    for (const def of widgetDefs) {
+      new Setting(el).setName(def.name).addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.homeWidgets[def.key]).onChange(async (value) => {
+          this.plugin.settings.homeWidgets[def.key] = value;
+          await this.plugin.saveSettings();
+        }),
+      );
+    }
   }
 
   private renderCategoriesTab(el: HTMLElement, cfg: SharedConfig): void {
@@ -312,7 +342,7 @@ export class WeaveSettingTab extends PluginSettingTab {
       { name: '规划目录', key: 'plans_folder', placeholder: 'Assets/Plans' },
       { name: '待办文件', key: 'tasks_file', placeholder: 'Assets/Plans/Tasks.md' },
       { name: '附件根目录', key: 'attachments_folder', placeholder: 'Assets/Attachments' },
-      { name: '原档 Clips', key: 'clips_folder', placeholder: 'Assets/Attachments/Clips' },
+      { name: '原档 Clips', key: 'clips_folder', placeholder: 'Assets/Clips' },
       { name: 'PDF 目录', key: 'pdf_folder', placeholder: 'Assets/Attachments/PDF' },
       { name: '模板目录', key: 'templates_folder', placeholder: 'Assets/System/Templates' },
       { name: 'AI 日志', key: 'logs_folder', placeholder: 'Assets/System/Logs' },

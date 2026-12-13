@@ -174,7 +174,7 @@ function buildRssNote(input: {
     .replace(/\n{3,}/g, '\n\n');
 }
 
-/** 将一条入选的 RSS 文章本地化并写入 vault/Inbox/（图片用 YYYYMMDD-HHmmss-01.ext，原档存 Assets/Attachments/Clips/） */
+/** 将一条入选的 RSS 文章本地化并写入 vault/Inbox/（图片用 YYYYMMDD-HHmmss-01.ext，原档存 Assets/Clips/） */
 export async function ingestCandidate(
   candidate: CandidateItem,
   plan: SelectedPlanItem,

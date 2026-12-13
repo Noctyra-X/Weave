@@ -30,4 +30,4 @@ YouTube 大多数视频免登录即可拉字幕；B 站拉取 AI 字幕通常需
 ## 归档位置
 - 笔记：`Weave/Inbox/<标题>.md`（`origin: pdf` 或 `video`，已填摘要、要点、标签、学习建议）
 - PDF 原件：`Weave/Attachments/PDF/<标题>.pdf`（只复制，不删原文件）
-- 完整字幕原稿：`Weave/Attachments/Clips/<标题>-transcript.md`
+- 完整字幕原稿：`Weave/Assets/Clips/<标题>-transcript.md`

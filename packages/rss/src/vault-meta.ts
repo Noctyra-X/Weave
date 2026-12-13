@@ -24,7 +24,7 @@ export const DEFAULT_VAULT_CONFIG: VaultConfig = {
   workbench_folder: 'Workbench',
   notes_folder: 'Notes',
   attachments_folder: 'Assets/Attachments',
-  clips_folder: 'Assets/Attachments/Clips',
+  clips_folder: 'Assets/Clips',
   logs_folder: 'Assets/System/Logs',
   attachment_bucket: 'month',
   summary_max_chars: 80,

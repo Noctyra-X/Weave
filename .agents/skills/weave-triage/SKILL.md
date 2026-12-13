@@ -25,7 +25,7 @@ node scripts/vault-index.mjs taxonomy     # 合法标签
 
 **b. 保存原档**（`original` 为空且正文是外部内容时）
 用剪藏扩展存进来的资料已经有 `original`、图片也已经在本地，**跳过 b 和 c**，直接从 d 开始。
-把当前完整内容原样复制到 `Assets/Attachments/Clips/<文件名>.md`，在 `original` 写 `"[[Assets/Attachments/Clips/<文件名>.md]]"`。之后的清理都只改 Inbox 里的副本。
+把当前完整内容原样复制到 `Assets/Clips/<文件名>.md`，在 `original` 写 `"[[Assets/Clips/<文件名>.md]]"`。之后的清理都只改 Inbox 里的副本。
 
 **c. 资源本地化、清理杂质**
 - 正文里的远程图片 `![...](https://...)`：按时间戳命名（`YYYYMMDD-HHmmss-01.ext`）下载到 `Assets/Attachments/YYYY-MM/`，改成 `![[Assets/Attachments/YYYY-MM/<图片名>]]`。下载失败就保留原链接，并在报告里列出

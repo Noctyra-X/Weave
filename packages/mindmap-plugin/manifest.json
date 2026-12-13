@@ -1,0 +1,10 @@
+{
+  "id": "weave-mindmap",
+  "name": "Weave MindMap",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Clean Obsidian mind map with smooth auto-layout, right-click slash cutting, drag-shake detach, and 60Hz particle effects.",
+  "author": "Noctyra-X",
+  "authorUrl": "https://github.com/Noctyra-X",
+  "isDesktopOnly": false
+}

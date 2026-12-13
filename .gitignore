@@ -10,6 +10,8 @@ node_modules/
 dist/
 packages/obsidian-plugin/main.js
 packages/obsidian-plugin/test/output/
+packages/mindmap-plugin/main.js
+packages/mindmap-plugin/test/output/
 packages/web-clipper/test/output/
 __pycache__/
 *.pyc

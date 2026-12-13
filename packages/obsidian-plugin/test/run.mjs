@@ -250,7 +250,7 @@ await test('buildHomeModel & filterFiledItems：正确分桶、提取 Notes 分�
 await test('pickFirstImageEmbed / getTimeGreeting / searchHomeItems / getRecentItems：封面提取、问候语与全库检索', () => {
   assert.equal(
     core.pickFirstImageEmbed([
-      { link: 'Assets/Attachments/Clips/raw.html' },
+      { link: 'Assets/Clips/raw.html' },
       { link: 'Assets/Attachments/2026-12/shot.jpg|600' },
       { link: 'Assets/Attachments/2026-12/second.png' },
     ]),
@@ -484,12 +484,34 @@ await test('Tasks & Plans：纯 Markdown 待办增改勾移与长期规划进度
     ['A', 'B', 'C'],
   );
 
-  // 随手便签序列化与解析往返
+  // 随手便签序列化与解析往返（含旧版单便签无损兼容与多便签往返）
   const memoMd = core.serializeMemoMarkdown('灵感 1\n灵感 2', '2026-12-11');
   assert.match(memoMd, /type: memo/);
   assert.match(memoMd, /updated: 2026-12-11/);
   assert.equal(core.parseMemoMarkdown(memoMd), '灵感 1\n灵感 2');
   assert.equal(core.parseMemoMarkdown(core.serializeMemoMarkdown('', '2026-12-11')), '');
+
+  const legacyItems = core.parseMemoItems(memoMd, '2026-12-13');
+  assert.equal(legacyItems.length, 1);
+  assert.equal(legacyItems[0].title, '');
+  assert.equal(legacyItems[0].body, '灵感 1\n灵感 2');
+  assert.equal(legacyItems[0].updated, '2026-12-11');
+
+  const multiMd = core.serializeMemoItems(
+    [
+      { id: 'a', title: '构图灵感', body: '三分法与引导线', color: 'blue', updated: '2026-12-13' },
+      { id: 'b', title: '', body: '无标题随手记', color: 'green', updated: '2026-12-12' },
+      { id: 'c', title: '  ', body: '  ', color: 'rose', updated: '2026-12-13' },
+    ],
+    '2026-12-13',
+  );
+  const parsedMulti = core.parseMemoItems(multiMd, '2026-12-13');
+  assert.equal(parsedMulti.length, 2);
+  assert.equal(parsedMulti[0].title, '构图灵感');
+  assert.equal(parsedMulti[0].color, 'blue');
+  assert.equal(parsedMulti[1].title, '');
+  assert.equal(parsedMulti[1].body, '无标题随手记');
+  assert.equal(parsedMulti[1].color, 'green');
 });
 
 console.log(`\n${passed} 通过，${failed} 失败`);

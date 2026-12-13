@@ -144,7 +144,7 @@ function main() {
 
   // 2. 构建 Obsidian 插件并部署到 Vault
   const pluginDir = path.join(repoRoot, 'packages', 'obsidian-plugin');
-  console.log('\n[2/4] 构建并部署 Obsidian 插件（weave-workspace）...');
+  console.log('\n[2/4] 构建并部署 Obsidian 插件（weave-workspace & weave-mindmap）...');
   if (needsDepsInstall(pluginDir, 'packages/obsidian-plugin', changedFiles)) {
     run(npmCmd, [fs.existsSync(path.join(pluginDir, 'package-lock.json')) ? 'ci' : 'install'], pluginDir);
   }
@@ -153,6 +153,17 @@ function main() {
     run(process.execPath, ['deploy.mjs'], pluginDir);
   } else {
     console.log('ℹ 尚未检测到本地笔记库目录，已跳过自动部署；同步笔记库后在 packages/obsidian-plugin 下运行 npm run deploy 即可。');
+  }
+
+  const mindmapDir = path.join(repoRoot, 'packages', 'mindmap-plugin');
+  if (fs.existsSync(path.join(mindmapDir, 'package.json'))) {
+    if (needsDepsInstall(mindmapDir, 'packages/mindmap-plugin', changedFiles)) {
+      run(npmCmd, [fs.existsSync(path.join(mindmapDir, 'package-lock.json')) ? 'ci' : 'install'], mindmapDir);
+    }
+    run(npmCmd, ['run', 'build'], mindmapDir);
+    if (vaultReady) {
+      run(process.execPath, ['deploy.mjs'], mindmapDir);
+    }
   }
 
   // 3. 构建 RSS 工具

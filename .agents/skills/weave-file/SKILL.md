@@ -88,7 +88,7 @@ obsidian vault=Weave move path="Workbench/新标题.md" to="Notes/<分类>/"
 1. 改名前运行 `node scripts/vault-index.mjs backlinks "<路径>"`，把指向它的链接改成新名字
 2. 把文件移到 `Notes/<分类>/<文件名>.md`
 
-只放入固定的 6 个一级分类目录，不建二级子目录。剪藏原档 `Assets/Attachments/Clips/*.html` 和年月图片目录都不用改名，链接照样有效。
+只放入固定的 6 个一级分类目录，不建二级子目录。剪藏原档 `Assets/Clips/*.html` 和年月图片目录都不用改名，链接照样有效。
 
 ## 3. 记日志
 

@@ -27,7 +27,7 @@
 ```
 Inbox/<标题>.md                  笔记（status: inbox，等 weave-triage 处理；B 站视频为 origin: video）
 Attachments/<标题>/20261202-153835-01.jpg …  图片（带时间戳防撞名）
-Attachments/Clips/<标题>.html    原档（正文 HTML；B 站视频存为 <标题>-transcript.md）
+Assets/Clips/<标题>.html         原档（正文 HTML；B 站视频存为 <标题>-transcript.md）
 ```
 
 > 在已登录 B 站的浏览器里打开 B 站视频页，直接按 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 或点图标即可复用当前登录态提取 AI/CC 字幕并带可点击时间戳存进 `Inbox/`。

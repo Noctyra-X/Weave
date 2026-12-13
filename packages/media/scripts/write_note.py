@@ -32,7 +32,7 @@ DEFAULT_VAULT_CONFIG = {
     'workbench_folder': 'Workbench',
     'notes_folder': 'Notes',
     'attachments_folder': 'Assets/Attachments',
-    'clips_folder': 'Assets/Attachments/Clips',
+    'clips_folder': 'Assets/Clips',
     'pdf_folder': 'Assets/Attachments/PDF',
     'logs_folder': 'Assets/System/Logs',
     'attachment_bucket': 'month',

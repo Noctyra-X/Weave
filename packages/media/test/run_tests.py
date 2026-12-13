@@ -217,7 +217,7 @@ def _():
             now=now,
         )
         assert r2['path'] == 'Assets/Inbox/测试论文 (3).md'
-        assert (vault / 'Assets' / 'Attachments' / 'Clips' / '测试论文 (3)-transcript.md').exists()
+        assert (vault / 'Assets' / 'Clips' / '测试论文 (3)-transcript.md').exists()
         assert len(r2['images']) == 2, r2['images']
         assert r2['images'][0] == 'Assets/Attachments/2026-12/20261203-100000-01.jpg'
         assert r2['images'][1] == 'Assets/Attachments/2026-12/20261203-100000-02.png'

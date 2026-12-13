@@ -2846,13 +2846,9 @@
   color: var(--text-faint);
 }
 
-/* ── 随手便签 Bento 卡片 ── */
+/* ── 随手便签 Bento 卡片（多便签列表） ── */
 .weave-memo-card {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-orange, #f59e0b) 4.5%, var(--background-primary)) 0%,
-    var(--background-primary) 52%
-  );
+  background: var(--background-primary);
 }
 
 .weave-memo-status {
@@ -2861,14 +2857,139 @@
   margin-left: 2px;
 }
 
-.weave-memo-body {
-  padding: 8px 14px 12px;
+.weave-memo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 12px 12px;
+  max-height: 400px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.weave-memo-empty {
+  padding: 18px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--background-modifier-border);
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.weave-memo-empty:hover {
+  border-color: var(--interactive-accent);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+}
+
+.weave-memo-item {
+  --memo-accent: #f59e0b;
+  position: relative;
+  border-radius: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--memo-accent) 22%, var(--background-modifier-border));
+  border-left: 3px solid color-mix(in srgb, var(--memo-accent) 72%, transparent);
+  background: color-mix(in srgb, var(--memo-accent) 5%, var(--background-primary));
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.weave-memo-item.is-tone-amber { --memo-accent: #f59e0b; }
+.weave-memo-item.is-tone-blue { --memo-accent: #3b82f6; }
+.weave-memo-item.is-tone-green { --memo-accent: #10b981; }
+.weave-memo-item.is-tone-purple { --memo-accent: #8b5cf6; }
+.weave-memo-item.is-tone-rose { --memo-accent: #f43f5e; }
+
+.weave-memo-item:not(.is-editing):hover {
+  border-color: color-mix(in srgb, var(--memo-accent) 44%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--memo-accent) 8.5%, var(--background-primary));
+}
+
+.weave-memo-item.is-editing {
+  cursor: default;
+  border-color: color-mix(in srgb, var(--memo-accent) 55%, var(--background-modifier-border));
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.06);
+}
+
+.weave-memo-preview-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.weave-memo-preview-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  line-height: 1.4;
+  margin-bottom: 3px;
+  word-break: break-word;
+}
+
+.weave-memo-preview-body {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.weave-memo-preview-date {
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--text-faint);
+}
+
+.weave-memo-hover-ops {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--background-primary) 90%, transparent);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.weave-memo-item:hover .weave-memo-hover-ops {
+  opacity: 1;
+}
+
+.weave-memo-title-input {
+  width: 100%;
+  padding: 0 0 4px !important;
+  margin: 0 0 4px !important;
+  border: none !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--memo-accent) 20%, var(--background-modifier-border)) !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.weave-memo-title-input::placeholder {
+  color: var(--text-faint);
+  font-weight: 400;
 }
 
 .weave-memo-textarea {
   width: 100%;
-  min-height: 92px;
-  max-height: 260px;
+  min-height: 72px;
+  max-height: 240px;
   padding: 2px 0 !important;
   border: none !important;
   outline: none !important;
@@ -2876,7 +2997,7 @@
   box-shadow: none !important;
   resize: none;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-normal);
   scrollbar-width: none;
@@ -2888,5 +3009,150 @@
 
 .weave-memo-textarea::placeholder {
   color: var(--text-faint);
+}
+
+.weave-memo-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--memo-accent) 16%, var(--background-modifier-border));
+}
+
+.weave-memo-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.weave-memo-swatches button.weave-memo-dot {
+  appearance: none;
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px;
+  padding: 0 !important;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+  box-shadow: none;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.weave-memo-swatches button.weave-memo-dot.is-tone-amber { background: #f59e0b; }
+.weave-memo-swatches button.weave-memo-dot.is-tone-blue { background: #3b82f6; }
+.weave-memo-swatches button.weave-memo-dot.is-tone-green { background: #10b981; }
+.weave-memo-swatches button.weave-memo-dot.is-tone-purple { background: #8b5cf6; }
+.weave-memo-swatches button.weave-memo-dot.is-tone-rose { background: #f43f5e; }
+
+.weave-memo-swatches button.weave-memo-dot:hover {
+  transform: scale(1.18);
+}
+
+.weave-memo-swatches button.weave-memo-dot.is-active {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--text-muted);
+}
+
+.weave-memo-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+button.weave-memo-op-btn {
+  appearance: none;
+  width: 24px !important;
+  height: 24px !important;
+  padding: 0 !important;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+button.weave-memo-op-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.weave-memo-op-btn.is-danger:hover {
+  color: var(--text-error);
+}
+
+button.weave-memo-op-btn.is-done {
+  color: var(--interactive-accent);
+}
+
+.weave-memo-op-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ── 独立「便签」Tab（复用统一 .weave-toolbar / .weave-chip / .weave-gallery-grid） ── */
+.weave-home button.weave-chip.weave-memo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.weave-memo-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.weave-memo-filter-dot.is-tone-amber { background: #f59e0b; }
+.weave-memo-filter-dot.is-tone-blue { background: #3b82f6; }
+.weave-memo-filter-dot.is-tone-green { background: #10b981; }
+.weave-memo-filter-dot.is-tone-purple { background: #8b5cf6; }
+.weave-memo-filter-dot.is-tone-rose { background: #f43f5e; }
+
+.weave-memo-gallery-card {
+  --memo-accent: #f59e0b;
+}
+
+.weave-memo-gallery-card.is-tone-amber { --memo-accent: #f59e0b; }
+.weave-memo-gallery-card.is-tone-blue { --memo-accent: #3b82f6; }
+.weave-memo-gallery-card.is-tone-green { --memo-accent: #10b981; }
+.weave-memo-gallery-card.is-tone-purple { --memo-accent: #8b5cf6; }
+.weave-memo-gallery-card.is-tone-rose { --memo-accent: #f43f5e; }
+
+.weave-memo-gallery-card.is-editing {
+  cursor: default;
+  border-color: color-mix(in srgb, var(--memo-accent) 55%, var(--background-modifier-border));
+}
+
+.weave-memo-gallery-card.is-editing:hover {
+  transform: none;
+}
+
+.weave-memo-gallery-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--memo-accent) 10%, var(--background-secondary));
+}
+
+.weave-memo-gallery-body {
+  white-space: pre-wrap;
+  -webkit-line-clamp: 6 !important;
+}
+
+.weave-memo-textarea.is-wall {
+  min-height: 110px;
+  max-height: 340px;
+  font-size: 13px;
 }
 

@@ -6,7 +6,7 @@ export async function getSettings(): Promise<Settings> {
   if (merged.attachmentsFolder === 'Attachments') {
     merged.attachmentsFolder = DEFAULT_SETTINGS.attachmentsFolder;
   }
-  if (merged.clipsFolder === 'Attachments/Clips') {
+  if (merged.clipsFolder === 'Attachments/Clips' || merged.clipsFolder === 'Assets/Attachments/Clips') {
     merged.clipsFolder = DEFAULT_SETTINGS.clipsFolder;
   }
   return merged;

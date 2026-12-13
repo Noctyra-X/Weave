@@ -9,7 +9,7 @@ import {
   getRecentItems,
   isInFolder,
   localDate,
-  parseMemoMarkdown,
+  parseMemoItems,
   parsePlanNote,
   parseTasksMarkdown,
   pickFirstImageEmbed,
@@ -18,7 +18,8 @@ import {
   type CategoryRule,
   type HomeItem,
   type HomeModel,
-  type HomeWidgetsConfig,
+  type MemoColor,
+  type MemoItem,
   type PlanHorizon,
   type PlanItem,
   type PlanMilestone,
@@ -31,9 +32,10 @@ import type WeavePlugin from './main';
 
 export const VIEW_TYPE_WEAVE_HOME = 'weave-home-view';
 
-type HomeTab = 'overview' | 'plans' | 'inbox' | 'workbench' | 'ready' | 'notes';
+type HomeTab = 'overview' | 'plans' | 'memo' | 'inbox' | 'workbench' | 'ready' | 'notes';
 type InboxSubFilter = 'all' | 'learn' | 'skip' | 'triage';
 type PlanFilter = 'active' | 'paused' | 'done' | 'all';
+type MemoColorFilter = 'all' | MemoColor;
 type ViewLayout = 'cards' | 'list';
 
 const HORIZON_LABELS: Record<PlanHorizon, string> = {
@@ -69,19 +71,6 @@ const CATEGORY_META: Record<string, { icon: string; tone: string }> = {
   life: { icon: 'coffee', tone: 'pink' },
   game: { icon: 'gamepad-2', tone: 'red' },
 };
-
-const WIDGET_DEFS: Array<{ key: keyof HomeWidgetsConfig; label: string; icon: string }> = [
-  { key: 'clockCalendar', label: '时钟与日历', icon: 'calendar' },
-  { key: 'heatmap', label: '活跃热力图', icon: 'flame' },
-  { key: 'tasks', label: '待办清单', icon: 'check-square' },
-  { key: 'plans', label: '长期规划', icon: 'target' },
-  { key: 'memo', label: '随手便签', icon: 'sticky-note' },
-  { key: 'workbench', label: '正在学习', icon: 'book-open' },
-  { key: 'inbox', label: '待决定收集箱', icon: 'inbox' },
-  { key: 'commands', label: 'AI 快捷指令', icon: 'terminal' },
-  { key: 'categories', label: '知识库分类', icon: 'folder-tree' },
-  { key: 'recent', label: '最近动态', icon: 'clock' },
-];
 
 function getOriginMeta(origin: string): { label: string; icon: string; tone: string } {
   return ORIGIN_META[origin.toLowerCase()] || { label: origin || '笔记', icon: 'file-text', tone: 'neutral' };
@@ -160,7 +149,6 @@ class ConfirmDeletePlanModal extends Modal {
 export class WeaveHomeView extends ItemView {
   private readonly plugin: WeavePlugin;
   private activeTab: HomeTab = 'overview';
-  private overviewInboxFilter: 'all' | 'learn' = 'all';
   private inboxFilter: InboxSubFilter = 'all';
   private notesFilter = 'ALL';
   private globalQuery = '';
@@ -177,7 +165,6 @@ export class WeaveHomeView extends ItemView {
     | { kind: 'milestone'; planPath: string; lineIndex: number }
     | { kind: 'plan'; planPath: string }
     | null = null;
-  private showCustomizer = false;
   private calYear = new Date().getFullYear();
   private calMonth = new Date().getMonth();
 
@@ -186,14 +173,15 @@ export class WeaveHomeView extends ItemView {
   private currentModel: HomeModel = { inbox: [], workbench: [], ready: [], filed: [], triageCount: 0 };
   private tasksModel: TasksModel = { today: [], next: [], done: [] };
   private plansList: PlanItem[] = [];
-  private memoBody = '';
+  private memoItems: MemoItem[] = [];
+  private activeMemoId: string | null = null;
+  private memoColorFilter: MemoColorFilter = 'all';
   private memoSaveTimer: number | null = null;
   private dueCountsByDate: Record<string, number> = {};
   private activityCounts: Record<string, number> = {};
   private renderToken = 0;
 
   private navEl: HTMLElement | null = null;
-  private customizerEl: HTMLElement | null = null;
   private bodyEl: HTMLElement | null = null;
   private searchInputEl: HTMLInputElement | null = null;
   private searchClearEl: HTMLButtonElement | null = null;
@@ -235,7 +223,6 @@ export class WeaveHomeView extends ItemView {
     }
     this.contentEl.empty();
     this.navEl = null;
-    this.customizerEl = null;
     this.bodyEl = null;
     this.searchInputEl = null;
     this.searchClearEl = null;
@@ -291,9 +278,12 @@ export class WeaveHomeView extends ItemView {
     if (memoFile instanceof TFile) {
       const md = await this.app.vault.read(memoFile);
       if (token !== this.renderToken) return;
-      this.memoBody = parseMemoMarkdown(md);
+      this.memoItems = parseMemoItems(md, localDate());
     } else {
-      this.memoBody = '';
+      this.memoItems = [];
+    }
+    if (this.activeMemoId && !this.memoItems.some((m) => m.id === this.activeMemoId)) {
+      this.activeMemoId = null;
     }
 
     const plansFolder = this.plugin.settings.plansFolder;
@@ -398,16 +388,9 @@ export class WeaveHomeView extends ItemView {
     newBtn.createSpan({ text: '新建' });
     newBtn.addEventListener('click', () => this.plugin.openNewNoteModal());
 
-    this.createIconAction(actions, 'sliders-horizontal', '自定义主页模块', () => {
-      this.showCustomizer = !this.showCustomizer;
-      this.renderCustomizer();
-    });
     this.createIconAction(actions, 'settings', 'Weave 设置', () => {
       this.plugin.openPluginSettings();
     });
-
-    // 自定义小组件折叠条
-    this.customizerEl = wrap.createDiv({ cls: 'weave-customizer-slot' });
 
     // 主内容区
     this.bodyEl = wrap.createDiv({ cls: 'weave-home-body' });
@@ -425,7 +408,6 @@ export class WeaveHomeView extends ItemView {
 
   private renderDynamic(): void {
     this.renderNav();
-    this.renderCustomizer();
     this.renderBody();
   }
 
@@ -436,10 +418,12 @@ export class WeaveHomeView extends ItemView {
 
     const openTaskCount =
       this.tasksModel.today.length + this.getFocusedPlanMilestones().length + this.tasksModel.next.length;
+    const memoCount = this.memoItems.filter((it) => it.title.trim() || it.body.trim()).length;
     const segGroup = this.navEl.createDiv({ cls: 'weave-seg-group' });
     const tabs: Array<{ id: HomeTab; label: string; icon: string; count?: number; accent?: boolean }> = [
       { id: 'overview', label: '总览', icon: 'layout-grid' },
       { id: 'plans', label: '规划', icon: 'target', count: openTaskCount },
+      { id: 'memo', label: '便签', icon: 'sticky-note', count: memoCount },
       { id: 'inbox', label: '收集箱', icon: 'inbox', count: m.inbox.length },
       { id: 'workbench', label: '工作台', icon: 'book-open', count: m.workbench.length },
       { id: 'ready', label: '待入库', icon: 'rocket', count: m.ready.length, accent: m.ready.length > 0 },
@@ -466,42 +450,6 @@ export class WeaveHomeView extends ItemView {
         this.renderBody();
       });
     }
-  }
-
-  private renderCustomizer(): void {
-    if (!this.customizerEl) return;
-    this.customizerEl.empty();
-    if (!this.showCustomizer) return;
-
-    const bar = this.customizerEl.createDiv({ cls: 'weave-customizer' });
-    bar.createSpan({ text: '主页模块', cls: 'weave-customizer-title' });
-
-    const pills = bar.createDiv({ cls: 'weave-customizer-pills' });
-    const widgets = this.plugin.settings.homeWidgets;
-
-    for (const def of WIDGET_DEFS) {
-      const active = widgets[def.key];
-      const chip = pills.createEl('button', {
-        type: 'button',
-        cls: `weave-toggle-chip${active ? ' is-active' : ''}`,
-      });
-      iconEl(chip, def.icon, 'weave-toggle-ico');
-      chip.createSpan({ text: def.label });
-      chip.addEventListener('click', () => {
-        this.plugin.settings.homeWidgets[def.key] = !this.plugin.settings.homeWidgets[def.key];
-        void this.plugin.saveSettings();
-      });
-    }
-
-    const closeBtn = bar.createEl('button', {
-      type: 'button',
-      cls: 'weave-link-btn',
-      text: '完成',
-    });
-    closeBtn.addEventListener('click', () => {
-      this.showCustomizer = false;
-      this.renderCustomizer();
-    });
   }
 
   private renderBody(): void {
@@ -541,6 +489,8 @@ export class WeaveHomeView extends ItemView {
       this.renderOverviewBento(this.bodyEl);
     } else if (this.activeTab === 'plans') {
       this.renderPlansTab(this.bodyEl);
+    } else if (this.activeTab === 'memo') {
+      this.renderMemoTab(this.bodyEl);
     } else if (this.activeTab === 'inbox') {
       this.renderInboxPanel(this.bodyEl);
     } else if (this.activeTab === 'workbench') {
@@ -628,7 +578,7 @@ export class WeaveHomeView extends ItemView {
     }
 
     if (!w.clockCalendar && !w.heatmap && !hasMain && !hasSide) {
-      this.renderEmptyState(el, 'sliders-horizontal', '当前未开启任何主页模块，点击右上角滑块图标可勾选显示。');
+      this.renderEmptyState(el, 'settings', '当前未开启任何主页模块，可在右上角设置里勾选显示。');
     }
   }
 
@@ -812,51 +762,24 @@ export class WeaveHomeView extends ItemView {
     if (all.length > 0) headLeft.createSpan({ text: String(all.length), cls: 'weave-card-count' });
 
     const headRight = head.createDiv({ cls: 'weave-card-head-right' });
-    const learnCount = all.filter((i) => i.aiRecommend === 'learn').length;
-    if (learnCount > 0) {
-      const miniSeg = headRight.createDiv({ cls: 'weave-mini-seg' });
-      const bAll = miniSeg.createEl('button', {
-        type: 'button',
-        text: '全部',
-        cls: `weave-mini-seg-btn${this.overviewInboxFilter === 'all' ? ' is-active' : ''}`,
-      });
-      const bLearn = miniSeg.createEl('button', {
-        type: 'button',
-        text: `推荐 ${learnCount}`,
-        cls: `weave-mini-seg-btn${this.overviewInboxFilter === 'learn' ? ' is-active' : ''}`,
-      });
-      bAll.addEventListener('click', () => {
-        this.overviewInboxFilter = 'all';
-        this.renderBody();
-      });
-      bLearn.addEventListener('click', () => {
-        this.overviewInboxFilter = 'learn';
-        this.renderBody();
-      });
-    }
-
     const more = headRight.createEl('button', { type: 'button', cls: 'weave-link-btn' });
     more.createSpan({ text: '全部' });
     more.addEventListener('click', () => this.switchTab('inbox'));
 
-    const filtered = this.overviewInboxFilter === 'learn'
-      ? all.filter((i) => i.aiRecommend === 'learn')
-      : all;
-
-    if (!filtered.length) {
-      this.renderEmptyState(card, 'sparkles', all.length ? '无推荐项' : '收集箱已清空');
+    if (!all.length) {
+      this.renderEmptyState(card, 'sparkles', '收集箱已清空');
       return;
     }
 
     const stream = card.createDiv({ cls: 'weave-media-list' });
-    for (const item of filtered.slice(0, 6)) {
+    for (const item of all.slice(0, 6)) {
       this.renderMediaRow(stream, item, 'inbox');
     }
 
-    if (filtered.length > 6) {
+    if (all.length > 6) {
       const foot = card.createDiv({ cls: 'weave-card-foot' });
       const showAll = foot.createEl('button', { type: 'button', cls: 'weave-link-btn' });
-      showAll.createSpan({ text: `查看全部 ${filtered.length} 篇` });
+      showAll.createSpan({ text: `查看全部 ${all.length} 篇` });
       showAll.addEventListener('click', () => this.switchTab('inbox'));
     }
   }
@@ -1032,7 +955,7 @@ export class WeaveHomeView extends ItemView {
     }
   }
 
-  /** 总览右侧：随手便签卡片（自动保存到 Assets/Plans/Memo.md，支持一键转为草稿笔记） */
+  /** 总览右侧：多条随手便签卡片（全部保存在 Assets/Plans/Memo.md，支持新建、换色、折叠与一键转草稿） */
   private renderBentoMemoCard(parent: HTMLElement): void {
     const card = parent.createDiv({ cls: 'weave-bento-card weave-memo-card' });
 
@@ -1040,53 +963,39 @@ export class WeaveHomeView extends ItemView {
     const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
     iconEl(headLeft, 'sticky-note', 'weave-card-ico is-tone-orange');
     headLeft.createSpan({ text: '便签', cls: 'weave-card-title' });
+    const countEl = headLeft.createSpan({ text: '', cls: 'weave-card-count' });
     const statusEl = headLeft.createSpan({ text: '', cls: 'weave-memo-status' });
 
     const headRight = head.createDiv({ cls: 'weave-card-head-right' });
 
-    const promoteBtn = headRight.createEl('button', {
+    const addBtn = headRight.createEl('button', {
       type: 'button',
       cls: 'weave-link-btn',
-      attr: { title: '将便签内容转为工作台草稿笔记' },
+      attr: { title: '新建便签' },
     });
-    iconEl(promoteBtn, 'file-plus-2', 'weave-link-ico');
+    iconEl(addBtn, 'plus', 'weave-link-ico');
 
-    const clearBtn = headRight.createEl('button', {
+    const allBtn = headRight.createEl('button', {
       type: 'button',
       cls: 'weave-link-btn',
-      attr: { title: '清空便签' },
+      text: '全部',
     });
-    iconEl(clearBtn, 'eraser', 'weave-link-ico');
+    allBtn.addEventListener('click', () => this.switchTab('memo'));
 
-    const fileBtn = headRight.createEl('button', {
-      type: 'button',
-      cls: 'weave-link-btn',
-      attr: { title: '打开 Memo.md 编辑' },
-    });
-    iconEl(fileBtn, 'file-text', 'weave-link-ico');
-    fileBtn.addEventListener('click', () => void this.plugin.openMemoFile());
+    const listEl = card.createDiv({ cls: 'weave-memo-list' });
 
-    const bodyWrap = card.createDiv({ cls: 'weave-memo-body' });
-    const textarea = bodyWrap.createEl('textarea', {
-      cls: 'weave-memo-textarea',
-      attr: {
-        placeholder: '随手记点灵感、临时片段… 自动保存到 Memo.md',
-        'data-weave-focus-key': 'overview-memo',
-        rows: '4',
-      },
-    });
-    textarea.value = this.memoBody;
+    const MEMO_COLORS: Array<{ id: MemoColor; label: string }> = [
+      { id: 'amber', label: '暖黄' },
+      { id: 'blue', label: '晴蓝' },
+      { id: 'green', label: '薄荷' },
+      { id: 'purple', label: '淡紫' },
+      { id: 'rose', label: '樱粉' },
+    ];
 
-    const autoResize = () => {
-      textarea.style.height = 'auto';
-      const nextH = Math.max(92, Math.min(260, textarea.scrollHeight));
-      textarea.style.height = `${nextH}px`;
-    };
-
-    const syncButtons = () => {
-      const hasText = Boolean(textarea.value.trim());
-      promoteBtn.style.display = hasText ? '' : 'none';
-      clearBtn.style.display = hasText ? '' : 'none';
+    const syncCount = () => {
+      const n = this.memoItems.filter((m) => m.title.trim() || m.body.trim()).length;
+      countEl.setText(n > 0 ? String(n) : '');
+      countEl.style.display = n > 0 ? '' : 'none';
     };
 
     const flushSave = async () => {
@@ -1094,55 +1003,574 @@ export class WeaveHomeView extends ItemView {
         window.clearTimeout(this.memoSaveTimer);
         this.memoSaveTimer = null;
       }
-      const next = textarea.value;
-      if (next === this.memoBody) {
-        statusEl.setText('');
-        return;
-      }
-      this.memoBody = next;
       statusEl.setText('保存中…');
-      await this.plugin.saveMemoContent(next);
+      await this.plugin.saveMemoItems(this.memoItems);
+      this.renderNav();
       statusEl.setText('已保存');
       window.setTimeout(() => {
         if (statusEl.textContent === '已保存') statusEl.setText('');
       }, 1500);
     };
 
-    textarea.addEventListener('input', () => {
-      autoResize();
-      syncButtons();
+    const scheduleSave = () => {
+      syncCount();
       statusEl.setText('未保存');
       if (this.memoSaveTimer !== null) window.clearTimeout(this.memoSaveTimer);
       this.memoSaveTimer = window.setTimeout(() => {
         this.memoSaveTimer = null;
         void flushSave();
-      }, 450);
-    });
+      }, 400);
+    };
 
-    textarea.addEventListener('blur', () => {
-      void flushSave();
-    });
+    const cleanupBlankInactive = () => {
+      this.memoItems = this.memoItems.filter(
+        (m) => m.id === this.activeMemoId || Boolean(m.title.trim() || m.body.trim()),
+      );
+    };
 
-    promoteBtn.addEventListener('click', () => {
-      const content = textarea.value.trim();
-      if (!content) return;
+    const createNewMemo = () => {
+      const today = localDate();
+      const newItem: MemoItem = {
+        id: `memo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: '',
+        body: '',
+        color: 'amber',
+        updated: today,
+      };
+      this.memoItems.unshift(newItem);
+      this.activeMemoId = newItem.id;
+      cleanupBlankInactive();
+      renderList(true);
+    };
+
+    const removeMemo = async (id: string) => {
       if (this.memoSaveTimer !== null) {
         window.clearTimeout(this.memoSaveTimer);
         this.memoSaveTimer = null;
       }
-      void this.plugin.promoteMemoToNote(content);
+      this.memoItems = this.memoItems.filter((m) => m.id !== id);
+      if (this.activeMemoId === id) this.activeMemoId = null;
+      renderList(false);
+      await flushSave();
+    };
+
+    const renderList = (focusActive: boolean) => {
+      listEl.empty();
+      syncCount();
+
+      if (this.memoItems.length === 0) {
+        const empty = listEl.createDiv({ cls: 'weave-memo-empty' });
+        empty.createSpan({ text: '随手记点灵感、临时片段… 点此新建便签' });
+        empty.addEventListener('click', () => createNewMemo());
+        return;
+      }
+
+      for (const item of this.memoItems) {
+        const isEditing = this.activeMemoId === item.id;
+        const box = listEl.createDiv({
+          cls: `weave-memo-item is-tone-${item.color}${isEditing ? ' is-editing' : ''}`,
+        });
+
+        if (isEditing) {
+          const titleInput = box.createEl('input', {
+            type: 'text',
+            cls: 'weave-memo-title-input',
+            attr: { placeholder: '标题（可选）', value: item.title },
+          });
+          titleInput.value = item.title;
+
+          const textarea = box.createEl('textarea', {
+            cls: 'weave-memo-textarea',
+            attr: { placeholder: '写点什么…', rows: '3' },
+          });
+          textarea.value = item.body;
+
+          const autoResize = () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = `${Math.max(72, Math.min(240, textarea.scrollHeight))}px`;
+          };
+
+          titleInput.addEventListener('input', () => {
+            item.title = titleInput.value;
+            item.updated = localDate();
+            scheduleSave();
+          });
+          titleInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              textarea.focus();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              this.activeMemoId = null;
+              cleanupBlankInactive();
+              renderList(false);
+              void flushSave();
+            }
+          });
+
+          textarea.addEventListener('input', () => {
+            item.body = textarea.value;
+            item.updated = localDate();
+            autoResize();
+            scheduleSave();
+          });
+          textarea.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              this.activeMemoId = null;
+              cleanupBlankInactive();
+              renderList(false);
+              void flushSave();
+            }
+          });
+
+          const foot = box.createDiv({ cls: 'weave-memo-foot' });
+          const swatches = foot.createDiv({ cls: 'weave-memo-swatches' });
+          for (const c of MEMO_COLORS) {
+            const dot = swatches.createEl('button', {
+              type: 'button',
+              cls: `weave-memo-dot is-tone-${c.id}${item.color === c.id ? ' is-active' : ''}`,
+              attr: { title: c.label },
+            });
+            dot.addEventListener('click', (e) => {
+              e.stopPropagation();
+              item.color = c.id;
+              item.updated = localDate();
+              renderList(false);
+              scheduleSave();
+            });
+          }
+
+          const ops = foot.createDiv({ cls: 'weave-memo-ops' });
+          const hasText = Boolean(item.title.trim() || item.body.trim());
+          if (hasText) {
+            const promoteBtn = ops.createEl('button', {
+              type: 'button',
+              cls: 'weave-memo-op-btn',
+              attr: { title: '转为工作台草稿笔记' },
+            });
+            iconEl(promoteBtn, 'file-plus-2', 'weave-memo-op-ico');
+            promoteBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (this.memoSaveTimer !== null) {
+                window.clearTimeout(this.memoSaveTimer);
+                this.memoSaveTimer = null;
+              }
+              const remaining = this.memoItems.filter((m) => m.id !== item.id);
+              this.memoItems = remaining;
+              this.activeMemoId = null;
+              void this.plugin.promoteMemoItemToNote(item, remaining);
+            });
+          }
+
+          const delBtn = ops.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn is-danger',
+            attr: { title: '删除便签' },
+          });
+          iconEl(delBtn, 'trash-2', 'weave-memo-op-ico');
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void removeMemo(item.id);
+          });
+
+          const doneBtn = ops.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn is-done',
+            attr: { title: '完成并收起' },
+          });
+          iconEl(doneBtn, 'check', 'weave-memo-op-ico');
+          doneBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.activeMemoId = null;
+            cleanupBlankInactive();
+            renderList(false);
+            void flushSave();
+          });
+
+          window.requestAnimationFrame(() => {
+            autoResize();
+            if (focusActive) textarea.focus();
+          });
+        } else {
+          // 折叠卡片视图：标题/首行 + 最多 3 行预览 + 悬停快捷操作
+          const topRow = box.createDiv({ cls: 'weave-memo-preview-top' });
+          if (item.title.trim()) {
+            topRow.createDiv({ text: item.title.trim(), cls: 'weave-memo-preview-title' });
+          }
+
+          const hoverOps = topRow.createDiv({ cls: 'weave-memo-hover-ops' });
+          const promoteBtn = hoverOps.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn',
+            attr: { title: '转为工作台草稿笔记' },
+          });
+          iconEl(promoteBtn, 'file-plus-2', 'weave-memo-op-ico');
+          promoteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const remaining = this.memoItems.filter((m) => m.id !== item.id);
+            this.memoItems = remaining;
+            void this.plugin.promoteMemoItemToNote(item, remaining);
+          });
+
+          const delBtn = hoverOps.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn is-danger',
+            attr: { title: '删除便签' },
+          });
+          iconEl(delBtn, 'trash-2', 'weave-memo-op-ico');
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void removeMemo(item.id);
+          });
+
+          if (item.body.trim()) {
+            box.createDiv({ text: item.body.trim(), cls: 'weave-memo-preview-body' });
+          }
+          if (item.updated) {
+            box.createDiv({ text: item.updated.slice(5), cls: 'weave-memo-preview-date' });
+          }
+
+          box.addEventListener('click', () => {
+            if (this.activeMemoId && this.activeMemoId !== item.id) {
+              cleanupBlankInactive();
+              void flushSave();
+            }
+            this.activeMemoId = item.id;
+            renderList(true);
+          });
+        }
+      }
+    };
+
+    addBtn.addEventListener('click', () => createNewMemo());
+    renderList(false);
+  }
+
+  /** 独立「便签」视图：与收集箱/工作台/知识库完全统一的工具栏与画廊卡片墙 */
+  private renderMemoTab(el: HTMLElement): void {
+    const MEMO_COLORS: Array<{ id: MemoColor; label: string }> = [
+      { id: 'amber', label: '暖黄' },
+      { id: 'blue', label: '晴蓝' },
+      { id: 'green', label: '薄荷' },
+      { id: 'purple', label: '淡紫' },
+      { id: 'rose', label: '樱粉' },
+    ];
+
+    const countByColor = new Map<MemoColor, number>();
+    let totalCount = 0;
+    for (const item of this.memoItems) {
+      if (!item.title.trim() && !item.body.trim()) continue;
+      totalCount++;
+      countByColor.set(item.color, (countByColor.get(item.color) || 0) + 1);
+    }
+
+    // 复用统一 .weave-toolbar + .weave-chips + .weave-chip（与收集箱/知识库完全一致）
+    const toolbar = el.createDiv({ cls: 'weave-toolbar' });
+    const chips = toolbar.createDiv({ cls: 'weave-chips' });
+
+    const allChip = chips.createEl('button', {
+      type: 'button',
+      cls: `weave-chip${this.memoColorFilter === 'all' ? ' is-active' : ''}`,
+      text: totalCount > 0 ? `全部 ${totalCount}` : '全部',
+    });
+    allChip.addEventListener('click', () => {
+      this.memoColorFilter = 'all';
+      this.renderBody();
     });
 
-    clearBtn.addEventListener('click', () => {
-      textarea.value = '';
-      autoResize();
-      syncButtons();
-      void flushSave();
-      textarea.focus();
-    });
+    for (const c of MEMO_COLORS) {
+      const cnt = countByColor.get(c.id) || 0;
+      const chip = chips.createEl('button', {
+        type: 'button',
+        cls: `weave-chip weave-memo-chip${this.memoColorFilter === c.id ? ' is-active' : ''}`,
+      });
+      chip.createSpan({ cls: `weave-memo-filter-dot is-tone-${c.id}` });
+      chip.createSpan({ text: cnt > 0 ? `${c.label} ${cnt}` : c.label });
+      chip.addEventListener('click', () => {
+        this.memoColorFilter = this.memoColorFilter === c.id ? 'all' : c.id;
+        this.renderBody();
+      });
+    }
 
-    syncButtons();
-    window.requestAnimationFrame(autoResize);
+    const rightTools = toolbar.createDiv({ cls: 'weave-toolbar-right' });
+    const statusEl = rightTools.createSpan({ text: '', cls: 'weave-memo-status' });
+
+    const fileBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-subtle-btn' });
+    iconEl(fileBtn, 'file-text', 'weave-btn-ico');
+    fileBtn.createSpan({ text: 'Memo.md' });
+    fileBtn.addEventListener('click', () => void this.plugin.openMemoFile());
+
+    const addBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-cta-btn' });
+    iconEl(addBtn, 'plus', 'weave-btn-ico');
+    addBtn.createSpan({ text: '新建便签' });
+
+    const wallHost = el.createDiv({ cls: 'weave-memo-wall-host' });
+
+    const flushSave = async () => {
+      if (this.memoSaveTimer !== null) {
+        window.clearTimeout(this.memoSaveTimer);
+        this.memoSaveTimer = null;
+      }
+      statusEl.setText('保存中…');
+      await this.plugin.saveMemoItems(this.memoItems);
+      this.renderNav();
+      statusEl.setText('已保存');
+      window.setTimeout(() => {
+        if (statusEl.textContent === '已保存') statusEl.setText('');
+      }, 1500);
+    };
+
+    const scheduleSave = () => {
+      statusEl.setText('未保存');
+      if (this.memoSaveTimer !== null) window.clearTimeout(this.memoSaveTimer);
+      this.memoSaveTimer = window.setTimeout(() => {
+        this.memoSaveTimer = null;
+        void flushSave();
+      }, 400);
+    };
+
+    const cleanupBlankInactive = () => {
+      this.memoItems = this.memoItems.filter(
+        (m) => m.id === this.activeMemoId || Boolean(m.title.trim() || m.body.trim()),
+      );
+    };
+
+    const createNewMemo = () => {
+      const color: MemoColor = this.memoColorFilter === 'all' ? 'amber' : this.memoColorFilter;
+      const newItem: MemoItem = {
+        id: `memo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: '',
+        body: '',
+        color,
+        updated: localDate(),
+      };
+      this.memoItems.unshift(newItem);
+      this.activeMemoId = newItem.id;
+      cleanupBlankInactive();
+      renderWall(true);
+    };
+
+    const removeMemo = async (id: string) => {
+      if (this.memoSaveTimer !== null) {
+        window.clearTimeout(this.memoSaveTimer);
+        this.memoSaveTimer = null;
+      }
+      this.memoItems = this.memoItems.filter((m) => m.id !== id);
+      if (this.activeMemoId === id) this.activeMemoId = null;
+      renderWall(false);
+      await flushSave();
+    };
+
+    const renderWall = (focusActive: boolean) => {
+      wallHost.empty();
+      const q = this.globalQuery.trim().toLowerCase();
+      const filtered = this.memoItems.filter((item) => {
+        if (item.id === this.activeMemoId) return true;
+        if (this.memoColorFilter !== 'all' && item.color !== this.memoColorFilter) return false;
+        if (q) {
+          return item.title.toLowerCase().includes(q) || item.body.toLowerCase().includes(q);
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        this.renderEmptyState(
+          wallHost,
+          'sticky-note',
+          this.memoItems.length === 0 ? '暂无便签，点击右上角「新建便签」开始记录' : '没有匹配的便签',
+        );
+        return;
+      }
+
+      const gridEl = wallHost.createDiv({ cls: 'weave-gallery-grid' });
+
+      for (const item of filtered) {
+        const isEditing = this.activeMemoId === item.id;
+        const box = gridEl.createDiv({
+          cls: `weave-note-card is-text-only weave-memo-gallery-card is-tone-${item.color}${isEditing ? ' is-editing' : ''}`,
+        });
+
+        if (isEditing) {
+          const body = box.createDiv({ cls: 'weave-note-card-body weave-memo-edit-body' });
+          const titleInput = body.createEl('input', {
+            type: 'text',
+            cls: 'weave-memo-title-input',
+            attr: { placeholder: '标题（可选）', value: item.title },
+          });
+          titleInput.value = item.title;
+
+          const textarea = body.createEl('textarea', {
+            cls: 'weave-memo-textarea is-wall',
+            attr: { placeholder: '随手记点灵感、临时片段…', rows: '5' },
+          });
+          textarea.value = item.body;
+
+          const autoResize = () => {
+            textarea.style.height = 'auto';
+            textarea.style.height = `${Math.max(110, Math.min(340, textarea.scrollHeight))}px`;
+          };
+
+          titleInput.addEventListener('input', () => {
+            item.title = titleInput.value;
+            item.updated = localDate();
+            scheduleSave();
+          });
+          titleInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              textarea.focus();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              this.activeMemoId = null;
+              cleanupBlankInactive();
+              renderWall(false);
+              void flushSave();
+            }
+          });
+
+          textarea.addEventListener('input', () => {
+            item.body = textarea.value;
+            item.updated = localDate();
+            autoResize();
+            scheduleSave();
+          });
+          textarea.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              this.activeMemoId = null;
+              cleanupBlankInactive();
+              renderWall(false);
+              void flushSave();
+            }
+          });
+
+          const footer = box.createDiv({ cls: 'weave-note-card-foot' });
+          const swatches = footer.createDiv({ cls: 'weave-memo-swatches' });
+          for (const c of MEMO_COLORS) {
+            const dot = swatches.createEl('button', {
+              type: 'button',
+              cls: `weave-memo-dot is-tone-${c.id}${item.color === c.id ? ' is-active' : ''}`,
+              attr: { title: c.label },
+            });
+            dot.addEventListener('click', (e) => {
+              e.stopPropagation();
+              item.color = c.id;
+              item.updated = localDate();
+              renderWall(false);
+              scheduleSave();
+            });
+          }
+
+          const ops = footer.createDiv({ cls: 'weave-card-foot-ops' });
+          if (item.title.trim() || item.body.trim()) {
+            const promoteBtn = ops.createEl('button', {
+              type: 'button',
+              cls: 'weave-memo-op-btn',
+              attr: { title: '转为工作台草稿笔记' },
+            });
+            iconEl(promoteBtn, 'file-plus-2', 'weave-memo-op-ico');
+            promoteBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              if (this.memoSaveTimer !== null) {
+                window.clearTimeout(this.memoSaveTimer);
+                this.memoSaveTimer = null;
+              }
+              const remaining = this.memoItems.filter((m) => m.id !== item.id);
+              this.memoItems = remaining;
+              this.activeMemoId = null;
+              void this.plugin.promoteMemoItemToNote(item, remaining);
+            });
+          }
+
+          const delBtn = ops.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn is-danger',
+            attr: { title: '删除便签' },
+          });
+          iconEl(delBtn, 'trash-2', 'weave-memo-op-ico');
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void removeMemo(item.id);
+          });
+
+          const doneBtn = ops.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn is-done',
+            attr: { title: '完成并收起' },
+          });
+          iconEl(doneBtn, 'check', 'weave-memo-op-ico');
+          doneBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.activeMemoId = null;
+            cleanupBlankInactive();
+            renderWall(false);
+            void flushSave();
+          });
+
+          window.requestAnimationFrame(() => {
+            autoResize();
+            if (focusActive) textarea.focus();
+          });
+        } else {
+          const body = box.createDiv({ cls: 'weave-note-card-body' });
+          const topTag = body.createDiv({ cls: 'weave-text-card-top' });
+          const colorLabel = MEMO_COLORS.find((c) => c.id === item.color)?.label || '便签';
+          const pill = topTag.createSpan({ cls: `weave-memo-gallery-pill is-tone-${item.color}` });
+          pill.createSpan({ cls: `weave-memo-filter-dot is-tone-${item.color}` });
+          pill.createSpan({ text: colorLabel });
+
+          if (item.title.trim()) {
+            body.createDiv({ text: item.title.trim(), cls: 'weave-note-card-title' });
+          }
+
+          if (item.body.trim()) {
+            body.createDiv({ text: item.body.trim(), cls: 'weave-note-card-desc weave-memo-gallery-body' });
+          }
+
+          const footer = box.createDiv({ cls: 'weave-note-card-foot' });
+          const meta = footer.createDiv({ cls: 'weave-card-foot-meta' });
+          meta.createSpan({ text: item.updated || '' });
+
+          const ops = footer.createDiv({ cls: 'weave-card-foot-ops' });
+          const promoteBtn = ops.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn',
+            attr: { title: '转为工作台草稿笔记' },
+          });
+          iconEl(promoteBtn, 'file-plus-2', 'weave-memo-op-ico');
+          promoteBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const remaining = this.memoItems.filter((m) => m.id !== item.id);
+            this.memoItems = remaining;
+            void this.plugin.promoteMemoItemToNote(item, remaining);
+          });
+
+          const delBtn = ops.createEl('button', {
+            type: 'button',
+            cls: 'weave-memo-op-btn is-danger',
+            attr: { title: '删除便签' },
+          });
+          iconEl(delBtn, 'trash-2', 'weave-memo-op-ico');
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            void removeMemo(item.id);
+          });
+
+          box.addEventListener('click', () => {
+            if (this.activeMemoId && this.activeMemoId !== item.id) {
+              cleanupBlankInactive();
+              void flushSave();
+            }
+            this.activeMemoId = item.id;
+            renderWall(true);
+          });
+        }
+      }
+    };
+
+    addBtn.addEventListener('click', () => createNewMemo());
+    renderWall(false);
   }
 
   /** 独立「规划」视图：左栏完整待办清单 · 右栏长期规划卡片墙 */

@@ -24,7 +24,9 @@ import {
   replaceCategoryRulesInMarkdown,
   resolveTargetPath,
   sanitizeTitle,
+  serializeMemoItems,
   serializeMemoMarkdown,
+  type MemoItem,
   toggleMilestoneFocusInMarkdown,
   toggleMilestoneInMarkdown,
   toggleTaskInMarkdown,
@@ -571,6 +573,13 @@ export default class WeavePlugin extends Plugin {
     await leaf.openFile(file);
   }
 
+  async saveMemoItems(items: MemoItem[]): Promise<void> {
+    const file = await this.ensureMemoFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, () => serializeMemoItems(items, localDate()));
+    this.markSelfWrite(file.path);
+  }
+
   async saveMemoContent(body: string): Promise<void> {
     const file = await this.ensureMemoFile();
     this.markSelfWrite(file.path);
@@ -578,15 +587,18 @@ export default class WeavePlugin extends Plugin {
     this.markSelfWrite(file.path);
   }
 
-  async promoteMemoToNote(rawBody: string): Promise<void> {
-    const body = rawBody.trim();
-    if (!body) return;
+  async promoteMemoItemToNote(item: MemoItem, remainingItems: MemoItem[]): Promise<void> {
+    const body = item.body.trim();
+    const titleSeed =
+      item.title.trim() ||
+      body
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^#+\s*/, '').replace(/^[-*]\s*(?:\[[ xX]\]\s*)?/, '').trim())
+        .find(Boolean) ||
+      '';
+    if (!titleSeed && !body) return;
 
-    const firstLine = body
-      .split(/\r?\n/)
-      .map((l) => l.replace(/^#+\s*/, '').replace(/^[-*]\s*(?:\[[ xX]\]\s*)?/, '').trim())
-      .find(Boolean) || '';
-    const rawTitle = firstLine.slice(0, 36) || `便签 ${localDate()}`;
+    const rawTitle = titleSeed.slice(0, 36) || `便签 ${localDate()}`;
     const cleanTitle = sanitizeTitle(rawTitle) || `便签 ${localDate()}`;
 
     const wb = normalizeFolder(this.settings.workbenchFolder) || 'Workbench';
@@ -599,14 +611,14 @@ export default class WeavePlugin extends Plugin {
     }
 
     const baseContent = renderNoteTemplate(tplContent, cleanTitle, localDate()).trimEnd();
-    const fullContent = `${baseContent}\n\n${body}\n`;
+    const fullContent = body ? `${baseContent}\n\n${body}\n` : `${baseContent}\n`;
     const targetPath = resolveTargetPath(
       wb,
       `${cleanTitle}.md`,
       (candidate) => !!this.app.vault.getAbstractFileByPath(candidate),
     );
     const created = await this.app.vault.create(targetPath, fullContent);
-    await this.saveMemoContent('');
+    await this.saveMemoItems(remainingItems);
     const leaf = this.app.workspace.getLeaf('tab');
     await leaf.openFile(created);
     new Notice(`已将便签转为工作台草稿：${created.basename}`);

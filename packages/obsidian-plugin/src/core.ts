@@ -496,7 +496,7 @@ export const DEFAULT_SHARED_CONFIG: SharedConfig = {
   tasks_file: 'Assets/Plans/Tasks.md',
   memo_file: 'Assets/Plans/Memo.md',
   attachments_folder: 'Assets/Attachments',
-  clips_folder: 'Assets/Attachments/Clips',
+  clips_folder: 'Assets/Clips',
   pdf_folder: 'Assets/Attachments/PDF',
   daily_folder: 'Assets/Daily',
   templates_folder: 'Assets/System/Templates',
@@ -1921,6 +1921,18 @@ export function computeReorderedPlanPaths(
   return next;
 }
 
+export type MemoColor = 'amber' | 'blue' | 'green' | 'purple' | 'rose';
+
+export interface MemoItem {
+  id: string;
+  title: string;
+  body: string;
+  color: MemoColor;
+  updated: string;
+}
+
+const VALID_MEMO_COLORS = new Set<string>(['amber', 'blue', 'green', 'purple', 'rose']);
+
 /** 从 Assets/Plans/Memo.md 中提取便签正文（去掉顶部 YAML frontmatter） */
 export function parseMemoMarkdown(md: string): string {
   const raw = String(md || '').replace(/\r\n/g, '\n');
@@ -1933,6 +1945,113 @@ export function serializeMemoMarkdown(body: string, todayStr: string = localDate
   const clean = String(body || '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
   const header = `---\ntype: memo\nupdated: ${todayStr}\n---\n`;
   return clean ? `${header}\n${clean}\n` : `${header}\n`;
+}
+
+/**
+ * 解析多便签 Markdown（Assets/Plans/Memo.md）：
+ * - 新格式：每个 `## 标题 <!-- memo:color YYYY-MM-DD -->` 小节对应一张独立便签
+ * - 兼容旧格式：无 `## ` 分节的纯正文自动作为第 1 张便签无损读出
+ */
+export function parseMemoItems(md: string, fallbackDate: string = localDate()): MemoItem[] {
+  const raw = String(md || '').replace(/\r\n/g, '\n');
+  const fmMatch = raw.match(/^---\n([\s\S]*?)\n---\n?/);
+  let docDate = fallbackDate;
+  if (fmMatch) {
+    const upd = fmMatch[1].match(/^updated:\s*(\d{4}-\d{2}-\d{2})/m);
+    if (upd) docDate = upd[1];
+  }
+  const content = (fmMatch ? raw.slice(fmMatch[0].length) : raw).replace(/^\n+/, '').replace(/\n+$/, '');
+  if (!content.trim()) return [];
+
+  const lines = content.split('\n');
+  const hasHeading = lines.some((l) => /^##(?:\s|$)/.test(l));
+  if (!hasHeading) {
+    return [
+      {
+        id: 'memo-0',
+        title: '',
+        body: content,
+        color: 'amber',
+        updated: docDate,
+      },
+    ];
+  }
+
+  const items: MemoItem[] = [];
+  let cur: { title: string; color: MemoColor; updated: string; lines: string[] } | null = null;
+  const leadingLines: string[] = [];
+
+  const pushCur = () => {
+    if (!cur) return;
+    const body = cur.lines.join('\n').replace(/^\n+/, '').replace(/\n+$/, '');
+    if (!cur.title && !body) return;
+    items.push({
+      id: `memo-${items.length}`,
+      title: cur.title,
+      body,
+      color: cur.color,
+      updated: cur.updated,
+    });
+  };
+
+  for (const line of lines) {
+    const hm = line.match(/^##(?:\s+(.*))?$/);
+    if (hm) {
+      pushCur();
+      const rawHead = (hm[1] || '').trim();
+      let color: MemoColor = 'amber';
+      let updated = docDate;
+      let title = rawHead;
+      const metaMatch = rawHead.match(/^(.*?)\s*<!--\s*memo:([a-z]+)(?:\s+(\d{4}-\d{2}-\d{2}))?\s*-->$/i);
+      if (metaMatch) {
+        title = metaMatch[1].trim();
+        const c = metaMatch[2].toLowerCase();
+        if (VALID_MEMO_COLORS.has(c)) color = c as MemoColor;
+        if (metaMatch[3]) updated = metaMatch[3];
+      }
+      cur = { title, color, updated, lines: [] };
+    } else if (cur) {
+      cur.lines.push(line);
+    } else {
+      leadingLines.push(line);
+    }
+  }
+  pushCur();
+
+  const leadingBody = leadingLines.join('\n').trim();
+  if (leadingBody) {
+    items.unshift({
+      id: 'memo-lead',
+      title: '',
+      body: leadingBody,
+      color: 'amber',
+      updated: docDate,
+    });
+  }
+
+  return items.map((it, idx) => ({ ...it, id: `memo-${idx}` }));
+}
+
+/** 将多便签数组序列化回标准 Markdown（自动忽略标题与正文均为空的空白便签） */
+export function serializeMemoItems(items: MemoItem[], todayStr: string = localDate()): string {
+  const header = `---\ntype: memo\nupdated: ${todayStr}\n---\n`;
+  const valid = items
+    .map((it) => ({
+      title: String(it.title || '').replace(/[\r\n]+/g, ' ').trim(),
+      body: String(it.body || '').replace(/\r\n/g, '\n').replace(/^\n+/, '').replace(/\s+$/, ''),
+      color: VALID_MEMO_COLORS.has(it.color) ? it.color : 'amber',
+      updated: it.updated || todayStr,
+    }))
+    .filter((it) => it.title || it.body);
+
+  if (valid.length === 0) return `${header}\n`;
+
+  const blocks = valid.map((it) => {
+    const titlePart = it.title ? `${it.title} ` : '';
+    const heading = `## ${titlePart}<!-- memo:${it.color} ${it.updated} -->`;
+    return it.body ? `${heading}\n${it.body}` : heading;
+  });
+  return `${header}\n${blocks.join('\n\n')}\n`;
 }
 
 /** 渲染新建长期规划笔记（正文无重复 H1，可选填入目标与初始里程碑） */

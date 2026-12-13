@@ -23,7 +23,7 @@ export interface ClipData {
   method: string;
   /** 默认 clip；B 站字幕剪藏为 video */
   origin?: 'clip' | 'video';
-  /** 视频剪藏专用：完整带时间戳字幕原稿（保存为 Assets/Attachments/Clips/<标题>-transcript.md） */
+  /** 视频剪藏专用：完整带时间戳字幕原稿（保存为 Assets/Clips/<标题>-transcript.md） */
   transcriptMarkdown?: string;
 }
 
@@ -48,7 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   apiKey: '',
   inboxFolder: 'Assets/Inbox',
   attachmentsFolder: 'Assets/Attachments',
-  clipsFolder: 'Assets/Attachments/Clips',
+  clipsFolder: 'Assets/Clips',
   downloadImages: true,
   saveOriginal: true,
 };

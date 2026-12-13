@@ -53,7 +53,7 @@ description: 从 Obsidian RSS Dashboard 插件已拉取的未读订阅中，按�
        ]
      }
      ```
-  2. 运行导入（脚本会自动抓全文、下载图片到 `Assets/Attachments/YYYY-MM/YYYYMMDD-HHmmss-01.ext`、保存原档到 `Assets/Attachments/Clips/`、写入 `Assets/Inbox/`、记录 `Assets/System/rss-seen.json` 并追加 `Assets/System/Logs/`）：
+  2. 运行导入（脚本会自动抓全文、下载图片到 `Assets/Attachments/YYYY-MM/YYYYMMDD-HHmmss-01.ext`、保存原档到 `Assets/Clips/`、写入 `Assets/Inbox/`、记录 `Assets/System/rss-seen.json` 并追加 `Assets/System/Logs/`）：
      ```powershell
      node packages/rss/dist/cli.mjs import --plan packages/rss/data/last-plan.json
      ```
