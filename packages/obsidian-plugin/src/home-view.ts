@@ -177,6 +177,7 @@ export class WeaveHomeView extends ItemView {
   private activeMemoId: string | null = null;
   private memoColorFilter: MemoColorFilter = 'all';
   private memoSaveTimer: number | null = null;
+  private memoOutsideCleanup: (() => void) | null = null;
   private dueCountsByDate: Record<string, number> = {};
   private activityCounts: Record<string, number> = {};
   private renderToken = 0;
@@ -217,6 +218,7 @@ export class WeaveHomeView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.clearMemoOutsideCollapse();
     if (this.memoSaveTimer !== null) {
       window.clearTimeout(this.memoSaveTimer);
       this.memoSaveTimer = null;
@@ -452,8 +454,40 @@ export class WeaveHomeView extends ItemView {
     }
   }
 
+  private clearMemoOutsideCollapse(): void {
+    this.memoOutsideCleanup?.();
+    this.memoOutsideCleanup = null;
+  }
+
+  private bindMemoOutsideCollapse(onCollapse: () => void): void {
+    this.clearMemoOutsideCollapse();
+    if (!this.activeMemoId) return;
+    const doc = this.contentEl.ownerDocument;
+    const handler = (evt: MouseEvent) => {
+      if (!this.activeMemoId) {
+        this.clearMemoOutsideCollapse();
+        return;
+      }
+      const target = evt.target as HTMLElement | null;
+      if (!target) return;
+      // 点在当前正在编辑的卡片内部、其它便签卡片（交由其自身切换）或新建按钮上时不拦截
+      if (
+        target.closest(
+          '.weave-memo-item.is-editing, .weave-memo-gallery-card.is-editing, .weave-memo-item, .weave-memo-gallery-card, .weave-memo-add-trigger',
+        )
+      ) {
+        return;
+      }
+      this.clearMemoOutsideCollapse();
+      onCollapse();
+    };
+    doc.addEventListener('mousedown', handler);
+    this.memoOutsideCleanup = () => doc.removeEventListener('mousedown', handler);
+  }
+
   private renderBody(): void {
     if (!this.bodyEl) return;
+    this.clearMemoOutsideCollapse();
 
     // 保留滚动位置与正在输入的草稿/焦点，避免刷新跳动或吞字
     const savedScroll = this.contentEl.scrollTop;
@@ -964,13 +998,12 @@ export class WeaveHomeView extends ItemView {
     iconEl(headLeft, 'sticky-note', 'weave-card-ico is-tone-orange');
     headLeft.createSpan({ text: '便签', cls: 'weave-card-title' });
     const countEl = headLeft.createSpan({ text: '', cls: 'weave-card-count' });
-    const statusEl = headLeft.createSpan({ text: '', cls: 'weave-memo-status' });
 
     const headRight = head.createDiv({ cls: 'weave-card-head-right' });
 
     const addBtn = headRight.createEl('button', {
       type: 'button',
-      cls: 'weave-link-btn',
+      cls: 'weave-link-btn weave-memo-add-trigger',
       attr: { title: '新建便签' },
     });
     iconEl(addBtn, 'plus', 'weave-link-ico');
@@ -1003,18 +1036,12 @@ export class WeaveHomeView extends ItemView {
         window.clearTimeout(this.memoSaveTimer);
         this.memoSaveTimer = null;
       }
-      statusEl.setText('保存中…');
       await this.plugin.saveMemoItems(this.memoItems);
       this.renderNav();
-      statusEl.setText('已保存');
-      window.setTimeout(() => {
-        if (statusEl.textContent === '已保存') statusEl.setText('');
-      }, 1500);
     };
 
     const scheduleSave = () => {
       syncCount();
-      statusEl.setText('未保存');
       if (this.memoSaveTimer !== null) window.clearTimeout(this.memoSaveTimer);
       this.memoSaveTimer = window.setTimeout(() => {
         this.memoSaveTimer = null;
@@ -1057,6 +1084,16 @@ export class WeaveHomeView extends ItemView {
     const renderList = (focusActive: boolean) => {
       listEl.empty();
       syncCount();
+      if (this.activeMemoId) {
+        this.bindMemoOutsideCollapse(() => {
+          this.activeMemoId = null;
+          cleanupBlankInactive();
+          renderList(false);
+          void flushSave();
+        });
+      } else {
+        this.clearMemoOutsideCollapse();
+      }
 
       if (this.memoItems.length === 0) {
         const empty = listEl.createDiv({ cls: 'weave-memo-empty' });
@@ -1294,14 +1331,13 @@ export class WeaveHomeView extends ItemView {
     }
 
     const rightTools = toolbar.createDiv({ cls: 'weave-toolbar-right' });
-    const statusEl = rightTools.createSpan({ text: '', cls: 'weave-memo-status' });
 
     const fileBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-subtle-btn' });
     iconEl(fileBtn, 'file-text', 'weave-btn-ico');
     fileBtn.createSpan({ text: 'Memo.md' });
     fileBtn.addEventListener('click', () => void this.plugin.openMemoFile());
 
-    const addBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-cta-btn' });
+    const addBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-cta-btn weave-memo-add-trigger' });
     iconEl(addBtn, 'plus', 'weave-btn-ico');
     addBtn.createSpan({ text: '新建便签' });
 
@@ -1312,17 +1348,11 @@ export class WeaveHomeView extends ItemView {
         window.clearTimeout(this.memoSaveTimer);
         this.memoSaveTimer = null;
       }
-      statusEl.setText('保存中…');
       await this.plugin.saveMemoItems(this.memoItems);
       this.renderNav();
-      statusEl.setText('已保存');
-      window.setTimeout(() => {
-        if (statusEl.textContent === '已保存') statusEl.setText('');
-      }, 1500);
     };
 
     const scheduleSave = () => {
-      statusEl.setText('未保存');
       if (this.memoSaveTimer !== null) window.clearTimeout(this.memoSaveTimer);
       this.memoSaveTimer = window.setTimeout(() => {
         this.memoSaveTimer = null;
@@ -1364,6 +1394,16 @@ export class WeaveHomeView extends ItemView {
 
     const renderWall = (focusActive: boolean) => {
       wallHost.empty();
+      if (this.activeMemoId) {
+        this.bindMemoOutsideCollapse(() => {
+          this.activeMemoId = null;
+          cleanupBlankInactive();
+          renderWall(false);
+          void flushSave();
+        });
+      } else {
+        this.clearMemoOutsideCollapse();
+      }
       const q = this.globalQuery.trim().toLowerCase();
       const filtered = this.memoItems.filter((item) => {
         if (item.id === this.activeMemoId) return true;

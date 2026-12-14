@@ -2851,12 +2851,6 @@
   background: var(--background-primary);
 }
 
-.weave-memo-status {
-  font-size: 11px;
-  color: var(--text-faint);
-  margin-left: 2px;
-}
-
 .weave-memo-list {
   display: flex;
   flex-direction: column;
