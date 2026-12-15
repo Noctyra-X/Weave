@@ -1,6 +1,6 @@
 ---
 name: weave-diagram
-description: 为 Obsidian / Weave（思纬）笔记生成高颜值、零语法报错、明暗双主题兼容的 Mermaid 流程图、架构图、时序图、状态图与 ER 图；也支持把已有杂乱 Mermaid 重新梳理美化或直接插入指定笔记。用户说"画个流程图"、"画个架构图"、"用 Mermaid 画一下"、"把这段逻辑画成图"、"画时序图"、"美化这个 Mermaid"、"给这篇笔记配张图"时使用。
+description: 为 Obsidian / Weave（思纬）笔记生成高颜值、零语法报错、明暗双主题兼容的 Mermaid 流程图、架构图、时序图、状态图与 ER 图（支持现代极简、手绘白板 look:handDrawn、直角架构、流动连线动画 animate:true）；也支持把已有杂乱 Mermaid 重新梳理美化或直接插入指定笔记。用户说"画个流程图"、"画个架构图"、"用 Mermaid 画一下"、"画个手绘风流程图"、"加流动动画"、"美化这个 Mermaid"、"给这篇笔记配张图"时使用。
 ---
 
 # weave-diagram：Obsidian 规范 Mermaid 绘图
@@ -29,7 +29,42 @@ description: 为 Obsidian / Weave（思纬）笔记生成高颜值、零语法�
    - 条件判断：菱形 `{"是否通过？"}`
    - 数据存储 / 文件 / 数据库：圆柱 `[("PostgreSQL")]`
    - 子系统 / 外部服务：双边框 `[["外部 API"]]`
+   - **Mermaid v11 扩展形状**（Obsidian 1.7+ 原生支持，按需选用）：
+     - 单文档 / 多文档：`A@{ shape: doc, label: "规范文档" }` / `docs`
+     - 微服务 / 预处理：`B@{ shape: hex, label: "鉴权服务" }`
+     - 等待 / 队列：`C@{ shape: delay, label: "消息队列" }`
 4. **减少交叉连线**：按主流程从上到下（主干居中/靠左，异常分支统一收拢到右侧），相同流向的节点先定义再连线。
+
+## 2.5 风格预设与流动连线动画（Mermaid v11 / Obsidian 原生）
+
+按用户需求在代码块顶部用 `--- config ---` 切换风格，不指定时默认用**现代极简**：
+
+| 风格 | 适用场景 | 顶部配置 / 关键语法 |
+| :-- | :-- | :-- |
+| **现代极简（默认）** | 日常笔记、常规业务流程 | `look: classic` + `curve: basis` + 柔和语义 `classDef` |
+| **手绘白板风** | 思路草图、头脑风暴、概念图 | `look: handDrawn`（类似 Excalidraw 手绘质感） |
+| **动态数据流风** | 数据管道、请求链路、主干强调 | 给主路径连线命名并开动画：`A e1@==> B` + `e1@{ animate: true }`（可选 `animation: fast` / `slow`） |
+| **正式架构直角风** | 系统架构、分层拓扑、多分支 | `curve: stepAfter`（规整直角折线），节点多或交叉多时加 `layout: elk` |
+
+**动画与兼容性规则**：
+- **克制使用动画**：只给**主干路径 / 数据流向**加 `animate: true`，分支与异常回退保持静止，避免整张图闪烁刺眼。
+- **边 ID 命名**：边 ID 统一用 `e1, e2, e3...`，绝不与节点 ID 重名。
+- **平台兼容**：写入 Obsidian 笔记可放心用 `look: handDrawn` 与 `animate: true`；若目标文件是 GitHub `README.md` 等对外文档，优先省略 `animate: true` 以确保各平台渲染一致。
+
+手绘风 + 流动动画头部写法示例：
+```mermaid
+---
+config:
+  look: handDrawn
+  flowchart:
+    curve: basis
+---
+flowchart TD
+    a(["触发输入"]) e1@==> b("核心处理")
+    b e2@==> c(["输出结果"])
+    e1@{ animate: true }
+    e2@{ animate: true, animation: fast }
+```
 
 ## 3. Obsidian Mermaid 防错铁律（必守）
 
@@ -78,10 +113,10 @@ style sub_id fill:#f8fafc,stroke:#cbd5e1,stroke-dasharray:4 4,color:#475569
 ## 5. 输出前自检清单
 
 输出代码前逐条检查：
-- [ ] 无裸 `end` 节点 ID，全部 ID 为 ASCII 标识符且无重复
+- [ ] 无裸 `end` 节点 ID，全部节点 ID 与边 ID（`e1, e2...`）均为 ASCII 且互不重名
 - [ ] 所有含中文/括号/冒号/斜杠的节点与连线文字均用双引号包裹
 - [ ] `subgraph ... end` 成对闭合，无孤立悬空节点
-- [ ] 方向合理（超过 4 节点优先 `TD`，适配 Obsidian 正文宽度）
+- [ ] 方向与风格合理（超过 4 节点优先 `TD`；若开 `animate: true` 仅用于主路径，且面向 GitHub README 时已做兼容处理）
 - [ ] 只基于用户提供的真实逻辑或代码事实画图，不凭空编造不存在的步骤
 
 ## 6. 写入 Weave 笔记（仅当用户要求保存/插入时）
