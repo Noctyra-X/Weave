@@ -18,6 +18,41 @@
 
 > 个人笔记仓库（Vault）与本代码仓库**完全解耦**：笔记库可放在本机任意路径（如桌面 `Weave/`），通过本机 `~/.weave/config.json` 绑定；同步可自由选择 Fast Note Sync、Obsidian Sync 或独立 Git。
 
+## 工作流总览
+
+```mermaid
+flowchart TD
+    subgraph ingest ["外部输入"]
+        clip(["剪藏 / RSS / 视频 / PDF"])
+    end
+
+    clip --> inbox[("Assets/Inbox/<br/>status: inbox")]
+    inbox --> triage("AI 预处理<br/>/weave-triage 补摘要与建议")
+    triage --> decide{"值得深入学吗？"}
+
+    decide -->|"学 · learning"| wb("Workbench/<br/>精读与手写笔记")
+    decide -->|"不学 · ready"| file_gate("AI 入库关口<br/>/weave-file 去重规范化")
+    wb -->|"写完标 ready"| file_gate
+
+    file_gate -->|"主归档"| notes[("Notes/一级分类/<br/>status: filed")]
+    file_gate -->|"重复合并"| merged[("Assets/System/Merged/<br/>永不删除原档")]
+
+    classDef entry fill:#e0e7ff,stroke:#6366f1,color:#1e293b,stroke-width:1.5px
+    classDef store fill:#f1f5f9,stroke:#64748b,color:#0f172a,stroke-width:1.2px
+    classDef proc fill:#e0f2fe,stroke:#0284c7,color:#0c4a6e,stroke-width:1.3px
+    classDef decide fill:#fef3c7,stroke:#d97706,color:#1e293b,stroke-width:1.5px
+    classDef success fill:#dcfce7,stroke:#16a34a,color:#14532d,stroke-width:1.5px
+    classDef muted fill:#f3f4f6,stroke:#9ca3af,color:#374151,stroke-width:1.2px
+
+    class clip entry
+    class inbox store
+    class triage,wb,file_gate proc
+    class decide decide
+    class notes success
+    class merged muted
+    style ingest fill:#f8fafc,stroke:#cbd5e1,stroke-dasharray:4 4,color:#475569
+```
+
 ## 新电脑一键衔接（多设备无缝同步）
 
 假设你已经在另一台电脑上用同步插件（如 **Fast Note Sync**）同步好了自己的 Obsidian 笔记库：
