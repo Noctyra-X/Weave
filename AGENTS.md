@@ -136,3 +136,4 @@ Agent 产出:                       ready ──(AI 入库)──> filed
 | `weave-pdf` | "总结这个 PDF" / "读一下这篇论文"：提取文字或扫描页图像，生成带页码的总结写入 Inbox |
 | `weave-file` | "入库" / "整理一下"：处理所有 `ready` 的内容，规范化后存进 Notes |
 | `weave-agent-note` | "总结一下这个项目的经验" / "把这个记到笔记里"：Agent 产出规范的笔记，交给 weave-file 入库 |
+| `weave-diagram` | "画个流程图" / "画个架构图" / "用 Mermaid 画一下"：生成适配 Obsidian 亮暗主题与正文列宽的规范 Mermaid 图表 |

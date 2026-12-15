@@ -8,8 +8,9 @@
 
 | 模块 | 路径 | 作用 |
 | :-- | :-- | :-- |
-| **Agent Skills（7 个）** | `.agents/skills/weave-*` | `/weave-setup`、`/weave-rss`、`/weave-video`、`/weave-pdf`、`/weave-triage`、`/weave-file`、`/weave-agent-note` |
-| **Obsidian 插件（Weave 工作台）** | `packages/obsidian-plugin` | 可自定义 Bento 主页（时钟/日历/热力图）、待办清单与多层嵌套长期规划、收件箱/工作台/知识库流转、可视化配置与排版风格 |
+| **Agent Skills（8 个）** | `.agents/skills/weave-*` | `/weave-setup`、`/weave-rss`、`/weave-video`、`/weave-pdf`、`/weave-triage`、`/weave-file`、`/weave-agent-note`、`/weave-diagram` |
+| **Obsidian 插件（Weave 工作台）** | `packages/obsidian-plugin` | 可自定义 Bento 主页（时钟/日历/热力图）、待办清单、多便签墙与多层嵌套长期规划、收集箱/工作台/知识库流转、可视化配置与排版风格 |
+| **Obsidian 插件（Weave MindMap）** | `packages/mindmap-plugin` | 12 种布局思维导图（`.mindmap`）、右键光刃切割/抖动脱落特效与合成音效、多格式导入导出、笔记代码块嵌入（`wmm` / `weave-mindmap`） |
 | **浏览器剪藏扩展** | `packages/web-clipper` | Chrome / Edge 一键剪藏网页正文与本地图片到 `Assets/Inbox/`（支持知乎、微信、B 站字幕等） |
 | **RSS AI 筛选工具** | `packages/rss` | 读取 Obsidian `RSS Dashboard` 未读订阅，按个人偏好筛选并本地化全文与图片到 `Assets/Inbox/` |
 | **音视频 / PDF 处理工具** | `packages/media` | 提取 YouTube / B 站 / 播客字幕与高清截帧、混合/扫描 PDF 视觉解析，写入 `Assets/Inbox/` |
@@ -50,6 +51,7 @@
 | `/weave-triage` | 给 `Assets/Inbox/` 中缺摘要的新资料写摘要、标签与「学 / 不学」建议 |
 | `/weave-file` | 将所有 `status: ready` 的笔记去重、按所选排版风格规范化、补全关联链接并归入 `Notes/<分类>/` |
 | `/weave-agent-note` | 把当前对话或项目复盘沉淀为规范笔记并交由 `/weave-file` 入库 |
+| `/weave-diagram` | 生成适配 Obsidian 亮暗主题与正文列宽的规范 Mermaid 流程图 / 架构图 / 时序图 / 状态图 |
 
 ## Vault 目录约定
 
@@ -60,7 +62,9 @@
 ├── Notes/<一级分类>/             # 正式入库知识库（分类与归类指导在插件设置里可视化管理）
 └── Assets/
     ├── Inbox/                    # 外部资料收集箱（剪藏 / RSS / 视频 / PDF）
-    ├── Attachments/              # 图片按 YYYY-MM/ 时间戳分桶；Clips/ 原档；PDF/ 原始 PDF
+    ├── Attachments/              # 图片按 YYYY-MM/ 时间戳分桶；PDF/ 原始 PDF
+    ├── Clips/                    # 剪藏原档 HTML 与视频字幕原稿
+    ├── MindMaps/                 # Weave MindMap 思维导图文件（.mindmap）
     ├── Plans/                    # 纯手写区：Tasks.md（待办）、Memo.md（便签）与长期规划笔记（AI 不修改）
     └── System/                   # Config.md、Taxonomy.md、Templates/、Memory/preferences.md、Logs/、Merged/
 ```
