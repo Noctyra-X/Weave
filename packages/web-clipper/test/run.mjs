@@ -25,6 +25,15 @@ await esbuild.build({
       export { buildNote } from './src/lib/note';
       export { DEFAULT_SETTINGS } from './src/lib/types';
       export { md5, signWbi, parseBilibiliUrl, mergeBilibiliSubtitles, fetchBilibiliClip } from './src/lib/bilibili';
+      export {
+        DEFAULT_BOOKMARK_CATEGORIES,
+        normalizeBookmarkUrl,
+        parseBookmarksMarkdown,
+        serializeBookmarksMarkdown,
+        upsertBookmarkMarkdown,
+        collectCategories,
+        saveBookmarkToVault,
+      } from './src/lib/bookmarks';
     `,
     resolveDir: root,
     loader: 'ts',
@@ -310,6 +319,97 @@ await test('连不上时给出明确提示', async () => {
     throw new TypeError('Failed to fetch');
   });
   await assert.rejects(client.status(), /连不上 Obsidian/);
+});
+
+await test('网址收藏：解析、规范化、去重更新与 Vault 写入', async () => {
+  assert.equal(lib.normalizeBookmarkUrl('https://EXAMPLE.com/docs/'), 'https://example.com/docs');
+  assert.equal(lib.normalizeBookmarkUrl('https://linear.app/'), 'https://linear.app');
+
+  const first = lib.upsertBookmarkMarkdown(
+    '',
+    { url: 'https://linear.app/', title: '[Linear] Issue Tracker', category: '工具', note: '极简交互参考' },
+    '2026-12-15',
+  );
+  assert.equal(first.updated, false);
+  assert.match(first.markdown, /^---\ntype: bookmarks\nupdated: 2026-12-15\n---\n/);
+  assert.match(first.markdown, /## 工具\n- \[【Linear】 Issue Tracker\]\(https:\/\/linear\.app\/\) — 极简交互参考 `2026-12-15`/);
+
+  const second = lib.upsertBookmarkMarkdown(
+    first.markdown,
+    { url: 'https://raycast.com', title: 'Raycast', category: 'AI', note: '' },
+    '2026-12-15',
+  );
+  const parsed = lib.parseBookmarksMarkdown(second.markdown);
+  assert.equal(parsed.length, 2);
+  assert.deepEqual(
+    parsed.map((x) => [x.category, x.title]),
+    [
+      ['AI', 'Raycast'],
+      ['工具', '【Linear】 Issue Tracker'],
+    ],
+  );
+
+  // 同 URL（大小写与末尾斜杠不同）触发更新而不是重复插入
+  const dup = lib.upsertBookmarkMarkdown(
+    second.markdown,
+    { url: 'https://LINEAR.app', title: 'Linear App', category: '设计', note: '已更新备注' },
+    '2026-12-16',
+  );
+  assert.equal(dup.updated, true);
+  const afterDup = lib.parseBookmarksMarkdown(dup.markdown);
+  assert.equal(afterDup.length, 2);
+  assert.equal(afterDup[0].category, '设计');
+  assert.equal(afterDup[0].note, '已更新备注');
+
+  const cats = lib.collectCategories(afterDup);
+  assert.equal(cats[0], '设计');
+  assert.ok(cats.includes('AI') && cats.includes('灵感'));
+
+  // saveBookmarkToVault 集成模拟 Local REST API
+  const files = new Map();
+  const apiFetch = async (url, init = {}) => {
+    const p = decodeURIComponent(new URL(url).pathname.replace(/^\/vault\//, ''));
+    if (init.method === 'GET') {
+      return files.has(p) ? new Response(files.get(p), { status: 200 }) : new Response('nf', { status: 404 });
+    }
+    if (init.method === 'PUT') {
+      files.set(p, init.body);
+      return new Response(null, { status: 204 });
+    }
+    return new Response(null, { status: 405 });
+  };
+  const client = new lib.VaultClient('http://127.0.0.1:27123', 'K', apiFetch);
+  const saved = await lib.saveBookmarkToVault(
+    {
+      url: 'https://obsidian.md',
+      title: 'Obsidian',
+      category: '',
+      note: '本地知识库',
+      cover: 'Assets/Attachments/2026-12/bm-20261215-161500.jpg',
+      icon: 'https://obsidian.md/favicon.ico',
+    },
+    lib.DEFAULT_SETTINGS,
+    client,
+    '2026-12-15',
+  );
+  assert.equal(saved.ok, true);
+  assert.equal(saved.updated, false);
+  assert.equal(saved.category, '待分类');
+  assert.equal(saved.path, 'Assets/Plans/Bookmarks.md');
+  assert.match(
+    files.get('Assets/Plans/Bookmarks.md'),
+    /## 待分类\n- \[Obsidian\].*<!-- bm:cover=Assets\/Attachments\/2026-12\/bm-20261215-161500\.jpg icon=https:\/\/obsidian\.md\/favicon\.ico -->/,
+  );
+  const parsedWithMeta = lib.parseBookmarksMarkdown(files.get('Assets/Plans/Bookmarks.md'));
+  assert.equal(parsedWithMeta[0].cover, 'Assets/Attachments/2026-12/bm-20261215-161500.jpg');
+  assert.equal(parsedWithMeta[0].icon, 'https://obsidian.md/favicon.ico');
+
+  const bad = await lib.saveBookmarkToVault(
+    { url: 'chrome://extensions', title: 'Extensions', category: '工具' },
+    lib.DEFAULT_SETTINGS,
+    client,
+  );
+  assert.equal(bad.ok, false);
 });
 
 // ---------- fixtures：真实网页 ----------

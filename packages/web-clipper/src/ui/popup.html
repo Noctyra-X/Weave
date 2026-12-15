@@ -4,103 +4,518 @@
   <meta charset="utf-8">
   <link rel="stylesheet" href="common.css">
   <style>
-    body { width: 460px; }
-    header { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 14px; border-bottom: 1px solid var(--border); }
-    header img { width: 18px; height: 18px; }
-    header strong { flex: 1; font-size: 13px; }
-    main { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+    body {
+      width: 420px;
+      background: var(--bg);
+    }
 
-    #title { font-size: 15px; font-weight: 600; padding: 6px 8px; margin: 0 -8px; border-color: transparent; background: transparent; }
-    #title:hover { border-color: var(--border); }
-    #title:focus { border-color: var(--accent); }
+    /* 顶部极简单栏：左品牌 · 右设置 */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px 10px 16px;
+      border-bottom: 1px solid var(--line);
+    }
 
-    .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-    .chip { padding: 1px 8px; border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; white-space: nowrap; }
-    .seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--surface); }
-    .seg button { padding: 2px 10px; border: none; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; }
-    .seg button.active { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+    }
 
-    .preview { height: 250px; overflow: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
-    .preview.rendered { font-size: 13px; line-height: 1.7; }
-    .preview.rendered > :first-child { margin-top: 0; }
-    .preview.rendered img { max-width: 100%; height: auto; border-radius: 6px; }
-    .preview.rendered pre { padding: 8px 10px; border-radius: 6px; background: var(--surface); overflow: auto; font-size: 12px; }
-    .preview.rendered code { font: 12px ui-monospace, Consolas, monospace; }
-    .preview.rendered table { border-collapse: collapse; font-size: 12px; }
-    .preview.rendered td, .preview.rendered th { border: 1px solid var(--border); padding: 3px 6px; }
-    .preview.rendered blockquote { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
-    .preview.rendered h1, .preview.rendered h2, .preview.rendered h3, .preview.rendered h4 { font-size: 14px; margin: 14px 0 6px; }
-    .preview.rendered a { color: var(--accent); }
-    .preview.source { margin: 0; white-space: pre-wrap; word-break: break-word; font: 12px/1.6 ui-monospace, Consolas, monospace; color: var(--muted); }
-    .empty { color: var(--faint); text-align: center; padding-top: 90px; }
+    .brand img {
+      width: 20px;
+      height: 20px;
+      display: block;
+    }
 
-    #thought { height: 54px; }
-    footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    footer .hint { font-size: 11px; color: var(--faint); display: flex; align-items: center; gap: 3px; }
-    #save { min-width: 96px; }
+    .panel {
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
 
-    /* 加载骨架 */
-    .skeleton { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
-    .sk { border-radius: 6px; background: linear-gradient(90deg, var(--surface) 25%, var(--border) 50%, var(--surface) 75%);
-          background-size: 200% 100%; animation: sk 1.2s infinite; }
-    @keyframes sk { to { background-position: -200% 0; } }
+    /* ── 统一网页卡片：缩略图 + 图标 + 标题 + 网址 ── */
+    .site-card {
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+    }
 
-    /* 保存成功 */
-    .done { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 20px 40px; text-align: center; }
-    .done .check { width: 40px; height: 40px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); display: grid; place-items: center; }
-    .done .check svg { width: 22px; height: 22px; }
-    .done strong { font-size: 14px; }
-    .done .path { font-size: 12px; color: var(--muted); word-break: break-all; white-space: pre-line; }
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 148px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      overflow: hidden;
+    }
+
+    .thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: top center;
+      display: block;
+    }
+
+    .site-card-body {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 11px 12px;
+    }
+
+    .site-icon-box {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      color: var(--muted);
+    }
+
+    .site-icon-box img {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+    }
+
+    .site-icon-box svg {
+      width: 15px;
+      height: 15px;
+    }
+
+    .site-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    #title {
+      padding: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.38;
+      color: var(--fg);
+    }
+
+    #title:focus {
+      box-shadow: none;
+    }
+
+    .site-url {
+      font-size: 11.5px;
+      color: var(--faint);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .bm-dup {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-top: 2px;
+      font-size: 11px;
+      color: var(--ok);
+    }
+
+    .bm-dup::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* ── 备注 / 想法输入 ── */
+    #note {
+      min-height: 46px;
+      max-height: 92px;
+      resize: none;
+      line-height: 1.5;
+      padding: 8px 11px;
+      font-size: 12.5px;
+    }
+
+    /* ── 可折叠正文预览（默认收起，剪藏前按需展开） ── */
+    .clip-details {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      overflow: hidden;
+    }
+
+    .clip-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 11px;
+      cursor: pointer;
+      user-select: none;
+      font-size: 12px;
+      color: var(--fg-soft);
+      transition: background 0.14s ease;
+    }
+
+    .clip-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .clip-summary:hover {
+      background: var(--surface);
+    }
+
+    .clip-summary-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .clip-summary-title {
+      font-weight: 500;
+      color: var(--fg);
+      flex-shrink: 0;
+    }
+
+    .clip-stats {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .clip-sel-badge {
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      color: var(--fg);
+      flex-shrink: 0;
+    }
+
+    .clip-chev {
+      width: 14px;
+      height: 14px;
+      color: var(--faint);
+      flex-shrink: 0;
+      transition: transform 0.16s ease;
+    }
+
+    .clip-details[open] .clip-chev {
+      transform: rotate(180deg);
+    }
+
+    .clip-details-body {
+      border-top: 1px solid var(--line);
+      background: var(--bg);
+    }
+
+    .selection-line {
+      padding: 7px 11px;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg-subtle);
+      font-size: 12px;
+      color: var(--fg-soft);
+    }
+
+    .preview-shell {
+      position: relative;
+      background: var(--bg);
+    }
+
+    .preview-toggle {
+      position: absolute;
+      top: 7px;
+      right: 8px;
+      z-index: 2;
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 7px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow-xs);
+    }
+
+    .preview-toggle button {
+      height: 20px;
+      padding: 0 7px;
+      border: none;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 500;
+    }
+
+    .preview-toggle button:hover {
+      background: transparent;
+      color: var(--fg);
+    }
+
+    .preview-toggle button.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .preview-body {
+      max-height: 180px;
+      min-height: 92px;
+      overflow: auto;
+      padding: 11px 12px;
+      word-break: break-word;
+    }
+
+    #preview-rendered {
+      font-size: 12.5px;
+      line-height: 1.68;
+      color: var(--fg-soft);
+    }
+
+    #preview-rendered > :first-child { margin-top: 0; }
+    #preview-rendered > :last-child { margin-bottom: 0; }
+    #preview-rendered h1,
+    #preview-rendered h2,
+    #preview-rendered h3 {
+      font-size: 13px;
+      font-weight: 600;
+      margin: 10px 0 4px;
+      color: var(--fg);
+    }
+    #preview-rendered p { margin: 5px 0; }
+    #preview-rendered img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 6px;
+      margin: 6px 0;
+      display: block;
+    }
+    #preview-rendered pre {
+      background: var(--surface);
+      padding: 7px 9px;
+      border-radius: 7px;
+      overflow: auto;
+      font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+      margin: 6px 0;
+    }
+    #preview-rendered blockquote {
+      margin: 6px 0;
+      padding: 2px 10px;
+      border-left: 2px solid var(--line-strong);
+      color: var(--muted);
+    }
+    #preview-rendered a { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+    #preview-rendered .empty {
+      color: var(--faint);
+      text-align: center;
+      padding: 26px 0;
+      font-size: 12px;
+    }
+
+    #preview-source {
+      margin: 0;
+      font: 11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--fg-soft);
+      white-space: pre-wrap;
+    }
+
+    /* ── 底部双动作按钮：左剪藏正文 · 右收藏网址（主动作） ── */
+    footer {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .act-btn {
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .act-btn svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+
+    .act-btn.secondary {
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--line-strong);
+    }
+
+    .act-btn.secondary:hover:not(:disabled) {
+      background: var(--surface);
+      border-color: var(--fg);
+    }
+
+    .setup-wrap {
+      padding: 12px 16px 0;
+    }
+
+    .done {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 44px 20px;
+      text-align: center;
+    }
+
+    .done .check {
+      width: 38px;
+      height: 38px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-fg);
+      display: grid;
+      place-items: center;
+      animation: pop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes pop {
+      from { transform: scale(0.8); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .done .check svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    .done strong {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .done .path {
+      max-width: 100%;
+      font: 11.5px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--muted);
+      word-break: break-all;
+      white-space: pre-line;
+    }
   </style>
 </head>
 <body>
   <header>
-    <img src="icons/48.png" alt="">
-    <strong>Weave 剪藏</strong>
-    <button class="icon" id="open-options" title="设置">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <div class="brand">
+      <img src="icons/48.png" alt="">
+      <span>Weave</span>
+    </div>
+
+    <button class="icon-btn" id="open-options" type="button" title="设置" aria-label="设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
   </header>
 
-  <div class="skeleton" id="loading">
-    <div class="sk" style="height:22px;width:70%"></div>
-    <div class="sk" style="height:14px;width:40%"></div>
-    <div class="sk" style="height:250px"></div>
+  <div class="setup-wrap" id="setup-wrap" hidden>
+    <div class="banner warn">
+      <span>还没连接 Obsidian，请先填写 API Key</span>
+      <a href="#" id="setup-link">前往设置 →</a>
+    </div>
   </div>
 
-  <main id="form" hidden>
-    <div class="banner info" id="setup" hidden>还没连接 Obsidian，<a href="#" id="setup-link">去设置</a></div>
-
-    <input id="title" type="text" placeholder="标题">
-
-    <div class="bar">
-      <div class="chips" id="chips"></div>
-      <div class="seg">
-        <button id="tab-rendered" class="active">预览</button>
-        <button id="tab-source">Markdown</button>
+  <!-- 统一单屏面板：秒开即可收藏，同时一键剪藏正文 -->
+  <main class="panel" id="panel-main">
+    <div class="site-card">
+      <div class="thumb-wrap" id="bm-thumb-wrap" hidden>
+        <img id="bm-thumb" alt="">
+      </div>
+      <div class="site-card-body">
+        <div class="site-icon-box" id="bm-icon-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </div>
+        <div class="site-meta">
+          <input id="title" type="text" placeholder="页面标题">
+          <div class="site-url" id="site-url"></div>
+          <div class="bm-dup" id="bm-dup" hidden>已在收藏中，保存将更新</div>
+        </div>
       </div>
     </div>
-    <div class="preview rendered" id="preview-rendered"></div>
-    <pre class="preview source" id="preview-source" hidden></pre>
 
-    <label class="switch" id="selection-row" hidden>
-      <input type="checkbox" id="selection-only"> 只保存选中的内容
-    </label>
+    <textarea id="note" placeholder="一句话备注或想法（可选，Ctrl+Enter 收藏网址）"></textarea>
 
-    <textarea id="thought" placeholder="写点想法（可选）"></textarea>
+    <details class="clip-details" id="clip-details">
+      <summary class="clip-summary">
+        <span class="clip-summary-left">
+          <span class="clip-summary-title">正文预览</span>
+          <span class="clip-stats" id="clip-stats">解析中…</span>
+          <span class="clip-sel-badge" id="sel-badge" hidden>已选中</span>
+        </span>
+        <svg class="clip-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </summary>
+      <div class="clip-details-body">
+        <div class="selection-line" id="selection-row" hidden>
+          <label class="switch">
+            <input type="checkbox" id="selection-only"> 仅剪藏页面选中内容
+          </label>
+        </div>
+        <div class="preview-shell">
+          <div class="preview-toggle">
+            <button id="tab-rendered" class="active" type="button">预览</button>
+            <button id="tab-source" type="button">MD</button>
+          </div>
+          <div id="preview-rendered" class="preview-body"></div>
+          <pre id="preview-source" class="preview-body" hidden></pre>
+        </div>
+      </div>
+    </details>
 
     <footer>
-      <span class="hint"><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> 直接保存</span>
-      <button class="primary" id="save">保存</button>
+      <button class="act-btn secondary" id="btn-clip" type="button" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span id="btn-clip-label">剪藏正文</span>
+      </button>
+      <button class="act-btn primary" id="btn-bookmark" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span id="btn-bookmark-label">收藏网址</span>
+      </button>
     </footer>
 
     <div class="banner err" id="error" hidden></div>
   </main>
 
+  <!-- 完成页 -->
   <div class="done" id="done" hidden>
-    <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
-    <strong>已存入 Inbox</strong>
+    <div class="check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+    <strong id="done-title">已收藏网址</strong>
     <div class="path" id="done-path"></div>
   </div>
 

@@ -1,7 +1,25 @@
-import type { ClipData, ClipRequest, ClipResult, ExtractOptions, Message, PreviewResult, Settings } from './lib/types';
+import type {
+  BookmarkMetaResult,
+  BookmarkRequest,
+  BookmarkResult,
+  ClipData,
+  ClipRequest,
+  ClipResult,
+  ExtractOptions,
+  Message,
+  PreviewResult,
+  Settings,
+} from './lib/types';
 import { getSettings } from './lib/settings';
 import { VaultClient } from './lib/vault';
 import { saveClip } from './lib/clip';
+import {
+  collectCategories,
+  DEFAULT_BOOKMARK_CATEGORIES,
+  normalizeBookmarkUrl,
+  parseBookmarksMarkdown,
+  saveBookmarkToVault,
+} from './lib/bookmarks';
 import { replaceImagePlaceholders } from './lib/images';
 import { fetchBilibiliClip, parseBilibiliUrl } from './lib/bilibili';
 
@@ -85,6 +103,170 @@ async function preview(tabId: number, selectionOnly: boolean): Promise<PreviewRe
   }
 }
 
+async function getBookmarkMeta(url: string): Promise<BookmarkMetaResult> {
+  const settings = await getSettings();
+  if (!settings.apiKey) {
+    return { ok: false, categories: [...DEFAULT_BOOKMARK_CATEGORIES], existing: null };
+  }
+  try {
+    const client = new VaultClient(settings.apiUrl, settings.apiKey);
+    const filePath = (settings.bookmarksFile || 'Assets/Plans/Bookmarks.md').replace(/^\/+|\/+$/g, '');
+    const raw = (await client.getText(filePath)) || '';
+    const items = parseBookmarksMarkdown(raw);
+    const norm = normalizeBookmarkUrl(url);
+    const existing = norm ? items.find((it) => normalizeBookmarkUrl(it.url) === norm) || null : null;
+    return { ok: true, categories: collectCategories(items), existing };
+  } catch {
+    return { ok: false, categories: [...DEFAULT_BOOKMARK_CATEGORIES], existing: null };
+  }
+}
+
+async function captureTabThumb(windowId?: number): Promise<string | null> {
+  try {
+    const rawDataUrl =
+      windowId !== undefined
+        ? await chrome.tabs.captureVisibleTab(windowId, { format: 'jpeg', quality: 84 })
+        : await chrome.tabs.captureVisibleTab({ format: 'jpeg', quality: 84 });
+    if (!rawDataUrl) return null;
+
+    // 统一裁切缩放为 640×360（16:9 首屏顶部居中），体积约 25~45KB
+    const resp = await fetch(rawDataUrl);
+    const blob = await resp.blob();
+    const bmp = await createImageBitmap(blob);
+    const targetW = 640;
+    const targetH = 360;
+    const targetRatio = targetW / targetH;
+    const srcRatio = bmp.width / bmp.height;
+
+    let sx = 0,
+      sy = 0,
+      sw = bmp.width,
+      sh = bmp.height;
+    if (srcRatio > targetRatio) {
+      sw = Math.round(bmp.height * targetRatio);
+      sx = Math.round((bmp.width - sw) / 2);
+    } else {
+      sh = Math.round(bmp.width / targetRatio);
+      sy = 0; // 优先保留网页首屏顶部视觉区域
+    }
+
+    const canvas = new OffscreenCanvas(targetW, targetH);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      bmp.close();
+      return rawDataUrl;
+    }
+    ctx.drawImage(bmp, sx, sy, sw, sh, 0, 0, targetW, targetH);
+    bmp.close();
+
+    const outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.82 });
+    const bytes = new Uint8Array(await outBlob.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    return `data:image/jpeg;base64,${btoa(bin)}`;
+  } catch {
+    return null;
+  }
+}
+
+function dataUrlToBytes(dataUrl: string): Uint8Array | null {
+  const m = dataUrl.match(/^data:image\/[a-z+.-]+;base64,(.+)$/i);
+  if (!m) return null;
+  const bin = atob(m[1]);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function makeBookmarkCoverPath(attachmentsFolder: string, now: Date = new Date()): string {
+  const base = (attachmentsFolder || 'Assets/Attachments').replace(/^\/+|\/+$/g, '');
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const y = now.getFullYear();
+  const m = pad(now.getMonth() + 1);
+  const d = pad(now.getDate());
+  const hh = pad(now.getHours());
+  const mm = pad(now.getMinutes());
+  const ss = pad(now.getSeconds());
+  return `${base}/${y}-${m}/bm-${y}${m}${d}-${hh}${mm}${ss}.jpg`;
+}
+
+async function extractPageIcon(tabId?: number): Promise<string | undefined> {
+  if (!tabId) return undefined;
+  try {
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => {
+        const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel*="icon"]')).filter(
+          (el) => !el.rel.toLowerCase().includes('mask-icon'),
+        );
+        const score = (el: HTMLLinkElement) => {
+          const r = el.rel.toLowerCase();
+          if (r.includes('shortcut')) return 1;
+          if (r.includes('apple-touch-icon')) return 3;
+          if (el.getAttribute('sizes') || /\.svg(?:$|\?)/i.test(el.href)) return 4;
+          return 2;
+        };
+        links.sort((a, b) => score(b) - score(a));
+        for (const el of links) {
+          if (el.href && /^https?:\/\//i.test(el.href)) return el.href;
+        }
+        return '';
+      },
+    });
+    return typeof result === 'string' && /^https?:\/\//i.test(result) ? result : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function saveBookmark(
+  req: BookmarkRequest,
+  opts: { tabId?: number; windowId?: number; captureIfMissing?: boolean } = {},
+): Promise<BookmarkResult> {
+  const settings = await getSettings();
+  if (!settings.apiKey) return { ok: false, error: '还没连接 Obsidian，请在扩展设置里填写 API Key' };
+  try {
+    const client = new VaultClient(settings.apiUrl, settings.apiKey);
+    let coverPath = req.cover;
+    let iconUrl = req.icon;
+
+    if (!iconUrl && opts.tabId) {
+      iconUrl = await extractPageIcon(opts.tabId);
+    }
+
+    let thumbDataUrl = req.coverDataUrl || '';
+    if (!coverPath && !thumbDataUrl && opts.captureIfMissing) {
+      thumbDataUrl = (await captureTabThumb(opts.windowId)) || '';
+    }
+    if (!coverPath && thumbDataUrl) {
+      const bytes = dataUrlToBytes(thumbDataUrl);
+      if (bytes && bytes.byteLength > 200) {
+        const dest = makeBookmarkCoverPath(settings.attachmentsFolder);
+        try {
+          await client.putBinary(dest, bytes.buffer as ArrayBuffer);
+          coverPath = dest;
+        } catch {
+          // 封面写入失败不影响收藏主流程
+        }
+      }
+    }
+
+    return await saveBookmarkToVault(
+      {
+        ...req,
+        ...(coverPath ? { cover: coverPath } : {}),
+        ...(iconUrl ? { icon: iconUrl } : {}),
+      },
+      settings,
+      client,
+    );
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
 async function testConnection(settings: Settings): Promise<{ ok: boolean; message: string }> {
   try {
     const client = new VaultClient(settings.apiUrl, settings.apiKey);
@@ -157,13 +339,31 @@ async function clipAndToast(tabId: number, req: ClipRequest) {
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: 'clip-page', title: '剪藏此页', contexts: ['page', 'image', 'link'] });
+    chrome.contextMenus.create({ id: 'clip-page', title: '剪藏此页到 Inbox', contexts: ['page', 'image', 'link'] });
     chrome.contextMenus.create({ id: 'clip-selection', title: '剪藏选中内容', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: 'bookmark-page', title: '收藏此网址', contexts: ['page', 'link'] });
   });
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (!tab?.id) return;
+  if (info.menuItemId === 'bookmark-page') {
+    const isLink = Boolean(info.linkUrl);
+    const url = info.linkUrl || tab.url || '';
+    const title = isLink ? url : tab.title || url;
+    const icon = !isLink && tab.favIconUrl && /^https?:\/\//i.test(tab.favIconUrl) ? tab.favIconUrl : undefined;
+    void saveBookmark(
+      { url, title, category: '', ...(icon ? { icon } : {}) },
+      { tabId: isLink ? undefined : tab.id, windowId: tab.windowId, captureIfMissing: !isLink },
+    ).then((res) => {
+      toast(tab.id!, {
+        ok: res.ok,
+        title: res.ok ? `${res.updated ? '已更新收藏' : '已收藏网址'} · ${res.title}` : undefined,
+        error: res.error,
+      });
+    });
+    return;
+  }
   clipAndToast(tab.id, { selectionOnly: info.menuItemId === 'clip-selection' });
 });
 
@@ -179,6 +379,12 @@ chrome.runtime.onMessage.addListener((msg: Message, _sender, sendResponse) => {
         return preview(msg.tabId, !!msg.selectionOnly);
       case 'clip':
         return clipTab(msg.tabId, msg.request);
+      case 'bookmark-meta':
+        return getBookmarkMeta(msg.url);
+      case 'bookmark-thumb':
+        return { dataUrl: await captureTabThumb(msg.windowId) };
+      case 'bookmark-save':
+        return saveBookmark(msg.request, { tabId: msg.tabId, windowId: msg.windowId, captureIfMissing: true });
       case 'test-connection':
         return testConnection(msg.settings);
     }

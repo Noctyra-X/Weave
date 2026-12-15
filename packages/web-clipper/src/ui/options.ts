@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, type Message, type Settings } from '../lib/types';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const TEXT_FIELDS = ['apiUrl', 'apiKey', 'inboxFolder', 'attachmentsFolder', 'clipsFolder'] as const;
+const TEXT_FIELDS = ['apiUrl', 'apiKey', 'inboxFolder', 'attachmentsFolder', 'clipsFolder', 'bookmarksFile'] as const;
 const CHECK_FIELDS = ['downloadImages', 'saveOriginal'] as const;
 
 function setStatus(text: string, kind: 'ok' | 'err' | 'info') {

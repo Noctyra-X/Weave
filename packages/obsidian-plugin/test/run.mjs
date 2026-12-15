@@ -514,5 +514,68 @@ await test('Tasks & Plans：纯 Markdown 待办增改勾移与长期规划进度
   assert.equal(parsedMulti[1].color, 'green');
 });
 
+await test('网址收藏（Bookmarks.md）：解析、新增、更新去重与删除', () => {
+  assert.equal(core.normalizeBookmarkUrl('https://Linear.app/docs/'), 'https://linear.app/docs');
+  assert.equal(core.extractBookmarkHost('https://www.raycast.com/store'), 'raycast.com');
+
+  const first = core.upsertBookmarkInMarkdown(
+    '',
+    {
+      url: 'https://linear.app/',
+      title: '[Linear] 设计参考',
+      category: '设计',
+      note: '极简交互',
+      cover: 'Assets/Attachments/2026-12/bm-linear.jpg',
+      icon: 'https://linear.app/favicon.ico',
+    },
+    '2026-12-15',
+  );
+  assert.equal(first.updated, false);
+  assert.match(first.markdown, /type: bookmarks/);
+  assert.match(
+    first.markdown,
+    /## 设计\n- \[【Linear】 设计参考\]\(https:\/\/linear\.app\/\) — 极简交互 `2026-12-15` <!-- bm:cover=Assets\/Attachments\/2026-12\/bm-linear\.jpg icon=https:\/\/linear\.app\/favicon\.ico -->/,
+  );
+
+  const second = core.upsertBookmarkInMarkdown(
+    first.markdown,
+    { url: 'https://raycast.com', title: 'Raycast', category: '' },
+    '2026-12-15',
+  );
+  let items = core.parseBookmarksMarkdown(second.markdown);
+  assert.equal(items.length, 2);
+  assert.deepEqual(
+    items.map((x) => [x.category, x.title]),
+    [
+      ['待分类', 'Raycast'],
+      ['设计', '【Linear】 设计参考'],
+    ],
+  );
+
+  // 编辑时修改 URL 与分类，不留重复项
+  const edited = core.upsertBookmarkInMarkdown(
+    second.markdown,
+    {
+      url: 'https://linear.app/changelog',
+      previousUrl: 'https://linear.app/',
+      title: 'Linear Changelog',
+      category: '灵感',
+      note: '更新日志',
+    },
+    '2026-12-16',
+  );
+  assert.equal(edited.updated, true);
+  items = core.parseBookmarksMarkdown(edited.markdown);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, 'Linear Changelog');
+  assert.equal(items[0].category, '灵感');
+
+  // 删除
+  const afterDel = core.removeBookmarkFromMarkdown(edited.markdown, 'https://raycast.com/', '2026-12-16');
+  items = core.parseBookmarksMarkdown(afterDel);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].title, 'Linear Changelog');
+});
+
 console.log(`\n${passed} 通过，${failed} 失败`);
 if (failed > 0) process.exit(1);

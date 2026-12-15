@@ -48,6 +48,13 @@ export class VaultClient {
     throw new VaultError(`检查文件 ${vaultPath} 时接口返回 ${res.status}`, res.status);
   }
 
+  async getText(vaultPath: string): Promise<string | null> {
+    const res = await this.request('GET', `/vault/${encodeVaultPath(vaultPath)}`, { headers: { Accept: 'text/markdown' } });
+    if (res.status === 404) return null;
+    if (res.ok) return await res.text();
+    throw new VaultError(`读取文件 ${vaultPath} 时接口返回 ${res.status}`, res.status);
+  }
+
   async putText(vaultPath: string, text: string): Promise<void> {
     // 文本统一用 text/markdown，接口只按类型选择解析方式，写入内容不变
     await this.put(vaultPath, text, 'text/markdown');

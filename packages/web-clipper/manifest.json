@@ -2,12 +2,12 @@
   "manifest_version": 3,
   "name": "Weave 剪藏",
   "version": "0.1.0",
-  "description": "一键提取网页正文、图片本地化，存进 Obsidian Vault 的 Inbox",
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "description": "一键收藏网址、提取网页正文与图片本地化，直连 Obsidian Weave 笔记库",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": {
     "default_title": "Weave 剪藏",
     "default_popup": "popup.html",
-    "default_icon": { "16": "icons/16.png", "48": "icons/48.png" }
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
   },
   "background": { "service_worker": "background.js" },
   "options_page": "options.html",

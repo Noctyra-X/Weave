@@ -4,17 +4,23 @@ import {
   buildCalendarMonth,
   buildHeatmapWeeks,
   buildHomeModel,
+  collectBookmarkCategories,
   computeReorderedPlanPaths,
+  extractBookmarkHost,
   filterFiledItems,
   getRecentItems,
   isInFolder,
   localDate,
+  parseBookmarksMarkdown,
   parseMemoItems,
   parsePlanNote,
   parseTasksMarkdown,
   pickFirstImageEmbed,
   searchHomeItems,
   sortPlanItems,
+  UNCLASSIFIED_BOOKMARK_CATEGORY,
+  type BookmarkInput,
+  type BookmarkItem,
   type CategoryRule,
   type HomeItem,
   type HomeModel,
@@ -32,7 +38,7 @@ import type WeavePlugin from './main';
 
 export const VIEW_TYPE_WEAVE_HOME = 'weave-home-view';
 
-type HomeTab = 'overview' | 'plans' | 'memo' | 'inbox' | 'workbench' | 'ready' | 'notes';
+type HomeTab = 'overview' | 'plans' | 'memo' | 'bookmarks' | 'inbox' | 'workbench' | 'ready' | 'notes';
 type InboxSubFilter = 'all' | 'learn' | 'skip' | 'triage';
 type PlanFilter = 'active' | 'paused' | 'done' | 'all';
 type MemoColorFilter = 'all' | MemoColor;
@@ -146,6 +152,211 @@ class ConfirmDeletePlanModal extends Modal {
   }
 }
 
+const BOOKMARK_TONES = ['indigo', 'teal', 'amber', 'rose', 'sky', 'violet'] as const;
+
+function getBookmarkTone(host: string): string {
+  let h = 0;
+  for (let i = 0; i < host.length; i++) {
+    h = (h * 31 + host.charCodeAt(i)) >>> 0;
+  }
+  return BOOKMARK_TONES[h % BOOKMARK_TONES.length];
+}
+
+function getBookmarkFaviconSources(item: BookmarkItem): string[] {
+  const out: string[] = [];
+  if (item.icon && /^https?:\/\//i.test(item.icon)) out.push(item.icon);
+  try {
+    const u = new URL(item.url);
+    out.push(`${u.origin}/favicon.ico`);
+  } catch {
+    // ignore invalid url
+  }
+  return out;
+}
+
+class BookmarkEditModal extends Modal {
+  private readonly initial: Partial<BookmarkItem> | null;
+  private readonly categories: string[];
+  private readonly onFetchMeta: (url: string) => Promise<{ title?: string; cover?: string; icon?: string }>;
+  private readonly onSubmit: (input: BookmarkInput) => Promise<boolean>;
+
+  constructor(
+    app: App,
+    categories: string[],
+    initial: Partial<BookmarkItem> | null,
+    onFetchMeta: (url: string) => Promise<{ title?: string; cover?: string; icon?: string }>,
+    onSubmit: (input: BookmarkInput) => Promise<boolean>,
+  ) {
+    super(app);
+    this.categories = categories;
+    this.initial = initial;
+    this.onFetchMeta = onFetchMeta;
+    this.onSubmit = onSubmit;
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass('weave-bm-modal');
+
+    const isEdit = Boolean(this.initial?.url);
+    contentEl.createEl('h3', { text: isEdit ? '编辑网址收藏' : '收藏网址' });
+
+    const form = contentEl.createDiv({ cls: 'weave-bm-form' });
+    let fetchedIcon: string | undefined = this.initial?.icon;
+
+    const urlField = form.createDiv({ cls: 'weave-bm-field' });
+    urlField.createEl('label', { text: '网址 URL', cls: 'weave-bm-label' });
+    const urlRow = urlField.createDiv({ cls: 'weave-bm-url-row' });
+    const urlInput = urlRow.createEl('input', {
+      type: 'url',
+      cls: 'weave-bm-input',
+      attr: { placeholder: 'https://example.com' },
+    });
+    urlInput.value = this.initial?.url || '';
+    const fetchBtn = urlRow.createEl('button', {
+      type: 'button',
+      text: '自动抓取',
+      cls: 'weave-bm-fetch-btn',
+      attr: { title: '自动读取网页标题、图标与封面图' },
+    });
+
+    const titleField = form.createDiv({ cls: 'weave-bm-field' });
+    titleField.createEl('label', { text: '标题', cls: 'weave-bm-label' });
+    const titleInput = titleField.createEl('input', {
+      type: 'text',
+      cls: 'weave-bm-input',
+      attr: { placeholder: '网页名称（留空则使用域名）' },
+    });
+    titleInput.value = this.initial?.title || '';
+
+    const coverField = form.createDiv({ cls: 'weave-bm-field' });
+    coverField.createEl('label', { text: '封面图（可选，支持本地路径或图片链接）', cls: 'weave-bm-label' });
+    const coverInput = coverField.createEl('input', {
+      type: 'text',
+      cls: 'weave-bm-input',
+      attr: { placeholder: '浏览器插件收藏会自动截首屏封面，或点上方「自动抓取」' },
+    });
+    coverInput.value = this.initial?.cover || '';
+
+    fetchBtn.addEventListener('click', () => {
+      const rawUrl = urlInput.value.trim();
+      const normalized = rawUrl && !/^https?:\/\//i.test(rawUrl) ? `https://${rawUrl}` : rawUrl;
+      if (!/^https?:\/\//i.test(normalized)) {
+        new Notice('请先输入有效网址');
+        return;
+      }
+      fetchBtn.disabled = true;
+      fetchBtn.setText('抓取中…');
+      void this.onFetchMeta(normalized)
+        .then((meta) => {
+          if (meta.title && !titleInput.value.trim()) titleInput.value = meta.title;
+          if (meta.cover) coverInput.value = meta.cover;
+          if (meta.icon) fetchedIcon = meta.icon;
+          if (meta.cover || meta.title) new Notice('已抓取网页信息');
+          else new Notice('未识别到公开封面图，将使用网站图标样式');
+        })
+        .finally(() => {
+          fetchBtn.disabled = false;
+          fetchBtn.setText('自动抓取');
+        });
+    });
+
+    const catField = form.createDiv({ cls: 'weave-bm-field' });
+    catField.createEl('label', { text: '分类（可选）', cls: 'weave-bm-label' });
+    const catList = [...this.categories];
+    const initCat = this.initial?.category || '';
+    let selectedCat =
+      initCat && initCat !== UNCLASSIFIED_BOOKMARK_CATEGORY && initCat !== '未分类' ? initCat : '';
+    if (selectedCat && !catList.includes(selectedCat)) catList.unshift(selectedCat);
+
+    const pillWrap = catField.createDiv({ cls: 'weave-bm-cat-pills' });
+    const customCatInput = catField.createEl('input', {
+      type: 'text',
+      cls: 'weave-bm-input weave-bm-cat-custom',
+      attr: { placeholder: '或输入新分类名…' },
+    });
+    const renderPills = () => {
+      pillWrap.empty();
+      for (const c of catList) {
+        const btn = pillWrap.createEl('button', {
+          type: 'button',
+          text: c,
+          cls: `weave-chip${selectedCat === c ? ' is-active' : ''}`,
+        });
+        btn.addEventListener('click', () => {
+          selectedCat = selectedCat === c ? '' : c;
+          customCatInput.value = '';
+          renderPills();
+        });
+      }
+    };
+    renderPills();
+    customCatInput.addEventListener('input', () => {
+      const v = customCatInput.value.trim();
+      if (v) {
+        selectedCat = v;
+        pillWrap.querySelectorAll('.weave-chip.is-active').forEach((el) => el.removeClass('is-active'));
+      }
+    });
+
+    const noteField = form.createDiv({ cls: 'weave-bm-field' });
+    noteField.createEl('label', { text: '备注（可选）', cls: 'weave-bm-label' });
+    const noteInput = noteField.createEl('input', {
+      type: 'text',
+      cls: 'weave-bm-input',
+      attr: { placeholder: '一句话说明为什么收藏…' },
+    });
+    noteInput.value = this.initial?.note || '';
+
+    const footer = contentEl.createDiv({ cls: 'weave-modal-footer' });
+    const cancelBtn = footer.createEl('button', { type: 'button', text: '取消' });
+    const saveBtn = footer.createEl('button', {
+      type: 'button',
+      text: isEdit ? '保存修改' : '收藏',
+      cls: 'mod-cta',
+    });
+
+    const doSubmit = async () => {
+      const rawUrl = urlInput.value.trim();
+      const normalized = rawUrl && !/^https?:\/\//i.test(rawUrl) ? `https://${rawUrl}` : rawUrl;
+      const title = titleInput.value.trim() || extractBookmarkHost(normalized);
+      const category = customCatInput.value.trim() || selectedCat;
+      const cover = coverInput.value.trim();
+      saveBtn.disabled = true;
+      const ok = await this.onSubmit({
+        url: normalized,
+        title,
+        category,
+        note: noteInput.value.trim(),
+        cover,
+        ...(fetchedIcon !== undefined ? { icon: fetchedIcon } : {}),
+        previousUrl: this.initial?.url,
+      });
+      saveBtn.disabled = false;
+      if (ok) this.close();
+    };
+
+    cancelBtn.addEventListener('click', () => this.close());
+    saveBtn.addEventListener('click', () => void doSubmit());
+    contentEl.addEventListener('keydown', (evt) => {
+      if ((evt.ctrlKey || evt.metaKey) && evt.key === 'Enter') {
+        evt.preventDefault();
+        void doSubmit();
+      }
+    });
+
+    window.requestAnimationFrame(() => {
+      if (isEdit) titleInput.focus();
+      else urlInput.focus();
+    });
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 export class WeaveHomeView extends ItemView {
   private readonly plugin: WeavePlugin;
   private activeTab: HomeTab = 'overview';
@@ -178,6 +389,10 @@ export class WeaveHomeView extends ItemView {
   private memoColorFilter: MemoColorFilter = 'all';
   private memoSaveTimer: number | null = null;
   private memoOutsideCleanup: (() => void) | null = null;
+  private bookmarkItems: BookmarkItem[] = [];
+  private bookmarkCatFilter = 'ALL';
+  private resolvedIconCache = new Map<string, string>();
+  private iconFetchInflight = new Map<string, Promise<string>>();
   private dueCountsByDate: Record<string, number> = {};
   private activityCounts: Record<string, number> = {};
   private renderToken = 0;
@@ -288,9 +503,30 @@ export class WeaveHomeView extends ItemView {
       this.activeMemoId = null;
     }
 
+    const bookmarksPath =
+      this.plugin.settings.bookmarksFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Bookmarks.md';
+    const bookmarksFile = this.app.vault.getAbstractFileByPath(bookmarksPath);
+    if (bookmarksFile instanceof TFile) {
+      const md = await this.app.vault.read(bookmarksFile);
+      if (token !== this.renderToken) return;
+      this.bookmarkItems = parseBookmarksMarkdown(md);
+    } else {
+      this.bookmarkItems = [];
+    }
+    if (
+      this.bookmarkCatFilter !== 'ALL' &&
+      !this.bookmarkItems.some((b) => b.category === this.bookmarkCatFilter)
+    ) {
+      this.bookmarkCatFilter = 'ALL';
+    }
+
     const plansFolder = this.plugin.settings.plansFolder;
     const planFiles = files.filter(
-      (f) => isInFolder(f.path, plansFolder) && f.path !== tasksPath && f.path !== memoPath,
+      (f) =>
+        isInFolder(f.path, plansFolder) &&
+        f.path !== tasksPath &&
+        f.path !== memoPath &&
+        f.path !== bookmarksPath,
     );
     const loadedPlans: PlanItem[] = [];
     for (const pf of planFiles) {
@@ -426,6 +662,7 @@ export class WeaveHomeView extends ItemView {
       { id: 'overview', label: '总览', icon: 'layout-grid' },
       { id: 'plans', label: '规划', icon: 'target', count: openTaskCount },
       { id: 'memo', label: '便签', icon: 'sticky-note', count: memoCount },
+      { id: 'bookmarks', label: '收藏', icon: 'bookmark', count: this.bookmarkItems.length },
       { id: 'inbox', label: '收集箱', icon: 'inbox', count: m.inbox.length },
       { id: 'workbench', label: '工作台', icon: 'book-open', count: m.workbench.length },
       { id: 'ready', label: '待入库', icon: 'rocket', count: m.ready.length, accent: m.ready.length > 0 },
@@ -525,6 +762,8 @@ export class WeaveHomeView extends ItemView {
       this.renderPlansTab(this.bodyEl);
     } else if (this.activeTab === 'memo') {
       this.renderMemoTab(this.bodyEl);
+    } else if (this.activeTab === 'bookmarks') {
+      this.renderBookmarksTab(this.bodyEl);
     } else if (this.activeTab === 'inbox') {
       this.renderInboxPanel(this.bodyEl);
     } else if (this.activeTab === 'workbench') {
@@ -589,7 +828,7 @@ export class WeaveHomeView extends ItemView {
 
     // 1.2 主内容非对称 Bento 网格（按勾选动态排布）
     const hasMain = w.workbench || w.inbox;
-    const hasSide = w.tasks || w.plans || w.memo || w.commands || w.categories || w.recent;
+    const hasSide = w.tasks || w.plans || w.memo || w.bookmarks || w.commands || w.categories || w.recent;
 
     if (hasMain || hasSide) {
       const bento = el.createDiv({
@@ -605,6 +844,7 @@ export class WeaveHomeView extends ItemView {
         if (w.tasks) this.renderBentoTasksCard(sideCol);
         if (w.plans) this.renderBentoPlansCard(sideCol);
         if (w.memo) this.renderBentoMemoCard(sideCol);
+        if (w.bookmarks) this.renderBentoBookmarksCard(sideCol);
         if (w.commands) this.renderBentoCommandsCard(sideCol);
         if (w.categories) this.renderBentoCategoriesCard(sideCol);
         if (w.recent) this.renderBentoRecentCard(sideCol);
@@ -1613,6 +1853,358 @@ export class WeaveHomeView extends ItemView {
     renderWall(false);
   }
 
+  private openBookmarkModal(initial: Partial<BookmarkItem> | null = null): void {
+    const categories = collectBookmarkCategories(this.bookmarkItems);
+    new BookmarkEditModal(
+      this.app,
+      categories,
+      initial,
+      (url) => this.plugin.fetchBookmarkPageMeta(url),
+      (input) => this.plugin.saveBookmark(input),
+    ).open();
+  }
+
+  private resolveBookmarkCoverSrc(cover?: string): string {
+    const raw = String(cover || '').trim();
+    if (!raw) return '';
+    if (/^https?:\/\//i.test(raw)) return raw;
+    const clean = raw.replace(/\\/g, '/').replace(/^\/+/, '');
+    const file = this.app.vault.getAbstractFileByPath(clean);
+    if (file instanceof TFile) return this.app.vault.getResourcePath(file);
+    return '';
+  }
+
+  private fetchRealIconOnce(url: string): Promise<string> {
+    const cached = this.resolvedIconCache.get(url);
+    if (cached !== undefined) return Promise.resolve(cached);
+    const pending = this.iconFetchInflight.get(url);
+    if (pending) return pending;
+    const task = this.plugin
+      .fetchBookmarkPageMeta(url)
+      .then((meta) => {
+        const icon = meta.icon || '';
+        this.resolvedIconCache.set(url, icon);
+        this.iconFetchInflight.delete(url);
+        return icon;
+      })
+      .catch(() => {
+        this.resolvedIconCache.set(url, '');
+        this.iconFetchInflight.delete(url);
+        return '';
+      });
+    this.iconFetchInflight.set(url, task);
+    return task;
+  }
+
+  private renderFaviconImage(parent: HTMLElement, item: BookmarkItem, cls: string, fallbackLetter: string): void {
+    const cached = this.resolvedIconCache.get(item.url);
+    const sources = getBookmarkFaviconSources(
+      cached && !item.icon ? { ...item, icon: cached } : item,
+    );
+    const letter = (fallbackLetter || 'W').slice(0, 1).toUpperCase();
+    parent.empty();
+    // 先展示优雅首字母徽章，待真实图标加载成功再无缝显示，杜绝空白方块与二次拉取
+    const mono = parent.createSpan({ text: letter, cls: 'weave-bm-monogram' });
+
+    const tryLoadUrl = (src: string, onFail: () => void) => {
+      const img = parent.createEl('img', {
+        cls,
+        attr: { src, alt: '', referrerpolicy: 'no-referrer' },
+      });
+      img.style.display = 'none';
+      img.addEventListener('load', () => {
+        if (!parent.isConnected) return;
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          mono.remove();
+          img.style.display = '';
+        } else {
+          img.remove();
+          onFail();
+        }
+      });
+      img.addEventListener('error', () => {
+        img.remove();
+        onFail();
+      });
+    };
+
+    if (sources.length === 0) return;
+
+    let idx = 0;
+    const tryNext = () => {
+      idx++;
+      if (idx < sources.length) {
+        tryLoadUrl(sources[idx], tryNext);
+      } else if (!item.icon && !this.resolvedIconCache.has(item.url)) {
+        // 当直连 /favicon.ico 失败（如图标放在外部 CDN 的网站），静默读取页面 <link rel="icon">
+        void this.fetchRealIconOnce(item.url).then((realIcon) => {
+          if (realIcon && parent.isConnected) {
+            tryLoadUrl(realIcon, () => {});
+          }
+        });
+      }
+    };
+    tryLoadUrl(sources[0], tryNext);
+  }
+
+  private renderBookmarkCoverFallback(coverEl: HTMLElement, item: BookmarkItem, host: string): void {
+    coverEl.addClass(`is-fallback`, `is-tone-${getBookmarkTone(host)}`);
+    const center = coverEl.createDiv({ cls: 'weave-bm-fallback-center' });
+    const badge = center.createDiv({ cls: 'weave-bm-fallback-badge' });
+    this.renderFaviconImage(badge, item, 'weave-bm-fallback-ico', host || item.title);
+    center.createDiv({ text: host, cls: 'weave-bm-fallback-host' });
+  }
+
+  private async copyBookmarkUrl(url: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(url);
+      new Notice('已复制链接');
+    } catch {
+      new Notice(url);
+    }
+  }
+
+  /** 总览 Bento 卡片：网址收藏（最近 6 条 + 快捷添加 + 跳转全部） */
+  private renderBentoBookmarksCard(parent: HTMLElement): void {
+    const card = parent.createDiv({ cls: 'weave-bento-card' });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'bookmark', 'weave-card-ico is-tone-teal');
+    headLeft.createSpan({ text: '网址收藏', cls: 'weave-card-title' });
+    if (this.bookmarkItems.length > 0) {
+      headLeft.createSpan({ text: String(this.bookmarkItems.length), cls: 'weave-card-count' });
+    }
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+    const addBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-memo-op-btn',
+      attr: { title: '收藏新网址' },
+    });
+    iconEl(addBtn, 'plus', 'weave-memo-op-ico');
+    addBtn.addEventListener('click', () => this.openBookmarkModal());
+
+    const allBtn = headRight.createEl('button', { type: 'button', cls: 'weave-link-btn', text: '全部' });
+    allBtn.addEventListener('click', () => this.switchTab('bookmarks'));
+
+    if (this.bookmarkItems.length === 0) {
+      const empty = card.createEl('button', {
+        type: 'button',
+        cls: 'weave-memo-empty weave-bm-bento-empty',
+      });
+      empty.createSpan({ text: '暂无收藏网址，点此添加或用浏览器插件一键收藏' });
+      empty.addEventListener('click', () => this.openBookmarkModal());
+      return;
+    }
+
+    const list = card.createDiv({ cls: 'weave-bm-bento-list' });
+    for (const item of this.bookmarkItems.slice(0, 6)) {
+      const host = extractBookmarkHost(item.url);
+      const row = list.createEl('a', {
+        cls: 'weave-bm-bento-row',
+        attr: { href: item.url, target: '_blank', rel: 'noopener noreferrer', title: item.note || item.url },
+      });
+      const icoBox = row.createDiv({ cls: `weave-bm-bento-ico is-tone-${getBookmarkTone(host)}` });
+      this.renderFaviconImage(icoBox, item, 'weave-bm-bento-fav', host || item.title);
+
+      const main = row.createDiv({ cls: 'weave-bm-bento-main' });
+      main.createSpan({ text: item.title, cls: 'weave-bm-bento-title' });
+      main.createSpan({ text: host, cls: 'weave-bm-bento-host' });
+      row.createSpan({ text: item.category, cls: 'weave-bm-bento-cat' });
+    }
+  }
+
+  /** 独立「收藏」视图：与便签 / 收集箱 / 知识库完全统一的工具栏与卡片网格 */
+  private renderBookmarksTab(el: HTMLElement): void {
+    const all = this.bookmarkItems;
+    const countByCat = new Map<string, number>();
+    const orderedCats: string[] = [];
+    for (const item of all) {
+      const cat = item.category || UNCLASSIFIED_BOOKMARK_CATEGORY;
+      if (!countByCat.has(cat)) orderedCats.push(cat);
+      countByCat.set(cat, (countByCat.get(cat) || 0) + 1);
+    }
+    // 「待分类」排在最前面，方便一眼看到待 AI 整理的网址
+    orderedCats.sort((a, b) => {
+      if (a === UNCLASSIFIED_BOOKMARK_CATEGORY) return -1;
+      if (b === UNCLASSIFIED_BOOKMARK_CATEGORY) return 1;
+      return 0;
+    });
+
+    const toolbar = el.createDiv({ cls: 'weave-toolbar' });
+    const chips = toolbar.createDiv({ cls: 'weave-chips' });
+
+    const allChip = chips.createEl('button', {
+      type: 'button',
+      cls: `weave-chip${this.bookmarkCatFilter === 'ALL' ? ' is-active' : ''}`,
+      text: all.length > 0 ? `全部 ${all.length}` : '全部',
+    });
+    allChip.addEventListener('click', () => {
+      this.bookmarkCatFilter = 'ALL';
+      this.renderBody();
+    });
+
+    for (const cat of orderedCats) {
+      const cnt = countByCat.get(cat) || 0;
+      const chip = chips.createEl('button', {
+        type: 'button',
+        cls: `weave-chip${this.bookmarkCatFilter === cat ? ' is-active' : ''}`,
+        text: `${cat} ${cnt}`,
+      });
+      chip.addEventListener('click', () => {
+        this.bookmarkCatFilter = this.bookmarkCatFilter === cat ? 'ALL' : cat;
+        this.renderBody();
+      });
+    }
+
+    const rightTools = toolbar.createDiv({ cls: 'weave-toolbar-right' });
+
+    const unclassifiedCount =
+      (countByCat.get(UNCLASSIFIED_BOOKMARK_CATEGORY) || 0) + (countByCat.get('未分类') || 0);
+    if (unclassifiedCount > 0) {
+      const aiBtn = rightTools.createEl('button', {
+        type: 'button',
+        cls: 'weave-subtle-btn',
+        attr: { title: '复制 AI 分类指令，让 Agent 自动归类待分类网址' },
+      });
+      iconEl(aiBtn, 'sparkles', 'weave-btn-ico');
+      aiBtn.createSpan({ text: `AI 分类 ${unclassifiedCount}` });
+      aiBtn.addEventListener('click', () => void this.copyCommand('帮我整理一下待分类的网址收藏'));
+    }
+
+    const fileBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-subtle-btn' });
+    iconEl(fileBtn, 'file-text', 'weave-btn-ico');
+    fileBtn.createSpan({ text: 'Bookmarks.md' });
+    fileBtn.addEventListener('click', () => void this.plugin.openBookmarksFile());
+
+    const addBtn = rightTools.createEl('button', { type: 'button', cls: 'weave-cta-btn' });
+    iconEl(addBtn, 'plus', 'weave-btn-ico');
+    addBtn.createSpan({ text: '收藏网址' });
+    addBtn.addEventListener('click', () =>
+      this.openBookmarkModal(this.bookmarkCatFilter !== 'ALL' ? { category: this.bookmarkCatFilter } : null),
+    );
+
+    const q = this.globalQuery.trim().toLowerCase();
+    const filtered = all.filter((item) => {
+      if (this.bookmarkCatFilter !== 'ALL' && item.category !== this.bookmarkCatFilter) return false;
+      if (q) {
+        return (
+          item.title.toLowerCase().includes(q) ||
+          item.url.toLowerCase().includes(q) ||
+          item.note.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      this.renderEmptyState(
+        el,
+        'bookmark',
+        all.length === 0 ? '暂无网址收藏，点击右上角「收藏网址」或使用浏览器插件一键收藏' : '没有匹配的收藏网址',
+      );
+      return;
+    }
+
+    const gridEl = el.createDiv({ cls: 'weave-gallery-grid' });
+    for (const item of filtered) {
+      const host = extractBookmarkHost(item.url);
+      const coverSrc = this.resolveBookmarkCoverSrc(item.cover);
+      const card = gridEl.createDiv({ cls: 'weave-note-card weave-bm-card' });
+      card.addEventListener('click', () => {
+        window.open(item.url, '_blank', 'noopener,noreferrer');
+      });
+
+      // 顶部 16:9 封面区（实景缩略图 / og:image，缺失时自动呈现柔光玻璃 + 高清网站图标）
+      const coverEl = card.createDiv({ cls: 'weave-note-cover weave-bm-cover' });
+      if (coverSrc) {
+        const img = coverEl.createEl('img', {
+          cls: 'weave-bm-cover-img',
+          attr: { src: coverSrc, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' },
+        });
+        img.addEventListener('error', () => {
+          img.remove();
+          this.renderBookmarkCoverFallback(coverEl, item, host);
+        });
+      } else {
+        this.renderBookmarkCoverFallback(coverEl, item, host);
+      }
+
+      const overlay = coverEl.createDiv({ cls: 'weave-bm-cover-overlay' });
+      overlay.createSpan({ text: item.category, cls: 'weave-bm-cover-pill' });
+      const extIco = overlay.createSpan({ cls: 'weave-bm-cover-ext' });
+      setIcon(extIco, 'arrow-up-right');
+
+      const body = card.createDiv({ cls: 'weave-note-card-body weave-bm-body' });
+      body.createDiv({ text: item.title, cls: 'weave-note-card-title' });
+      if (item.note) {
+        body.createDiv({ text: item.note, cls: 'weave-note-card-desc' });
+      }
+
+      const footer = card.createDiv({ cls: 'weave-note-card-foot' });
+      const meta = footer.createDiv({ cls: 'weave-card-foot-meta weave-bm-foot-meta' });
+      const favSlot = meta.createSpan({ cls: 'weave-bm-foot-fav' });
+      this.renderFaviconImage(favSlot, item, 'weave-bm-foot-fav-img', host || item.title);
+      meta.createSpan({ text: host, cls: 'weave-bm-host' });
+      if (item.added) {
+        meta.createSpan({ text: item.added.slice(5), cls: 'weave-bm-date' });
+      }
+
+      const ops = footer.createDiv({ cls: 'weave-card-foot-ops' });
+
+      if (!coverSrc) {
+        const fetchCoverBtn = ops.createEl('button', {
+          type: 'button',
+          cls: 'weave-memo-op-btn',
+          attr: { title: '自动抓取网页封面图' },
+        });
+        iconEl(fetchCoverBtn, 'image-plus', 'weave-memo-op-ico');
+        fetchCoverBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          fetchCoverBtn.disabled = true;
+          void this.plugin.enrichBookmarkVisual(item).finally(() => {
+            fetchCoverBtn.disabled = false;
+          });
+        });
+      }
+
+      const copyBtn = ops.createEl('button', {
+        type: 'button',
+        cls: 'weave-memo-op-btn',
+        attr: { title: '复制链接' },
+      });
+      iconEl(copyBtn, 'copy', 'weave-memo-op-ico');
+      copyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void this.copyBookmarkUrl(item.url);
+      });
+
+      const editBtn = ops.createEl('button', {
+        type: 'button',
+        cls: 'weave-memo-op-btn',
+        attr: { title: '编辑收藏' },
+      });
+      iconEl(editBtn, 'pencil', 'weave-memo-op-ico');
+      editBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openBookmarkModal(item);
+      });
+
+      const delBtn = ops.createEl('button', {
+        type: 'button',
+        cls: 'weave-memo-op-btn is-danger',
+        attr: { title: '删除收藏' },
+      });
+      iconEl(delBtn, 'trash-2', 'weave-memo-op-ico');
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        void this.plugin.removeBookmark(item.url);
+      });
+    }
+  }
+
   /** 独立「规划」视图：左栏完整待办清单 · 右栏长期规划卡片墙 */
   private renderPlansTab(el: HTMLElement): void {
     const grid = el.createDiv({ cls: 'weave-plans-workspace' });
@@ -2580,8 +3172,18 @@ export class WeaveHomeView extends ItemView {
   // ══════════════════════════════════════════════════
   private renderGlobalSearchResults(el: HTMLElement, query: string): void {
     const results = searchHomeItems(this.currentModel, query);
+    const qLow = query.toLowerCase();
+    const matchedBookmarks = this.bookmarkItems.filter(
+      (b) =>
+        b.title.toLowerCase().includes(qLow) ||
+        b.url.toLowerCase().includes(qLow) ||
+        b.note.toLowerCase().includes(qLow) ||
+        b.category.toLowerCase().includes(qLow),
+    );
+    const totalCount = results.length + matchedBookmarks.length;
+
     const bar = el.createDiv({ cls: 'weave-section-bar' });
-    bar.createSpan({ text: `「${query}」· ${results.length} 条结果`, cls: 'weave-section-label' });
+    bar.createSpan({ text: `「${query}」· ${totalCount} 条结果`, cls: 'weave-section-label' });
     const clear = bar.createEl('button', { type: 'button', text: '返回', cls: 'weave-link-btn' });
     clear.addEventListener('click', () => {
       this.globalQuery = '';
@@ -2590,17 +3192,39 @@ export class WeaveHomeView extends ItemView {
       this.renderBody();
     });
 
-    if (!results.length) {
-      this.renderEmptyState(el, 'search', '没有匹配的笔记');
+    if (totalCount === 0) {
+      this.renderEmptyState(el, 'search', '没有匹配的笔记或网址收藏');
       return;
     }
 
-    const card = el.createDiv({ cls: 'weave-bento-card' });
-    const list = card.createDiv({ cls: 'weave-media-list' });
-    for (const item of results) {
-      const mode: 'inbox' | 'workbench' | 'ready' | 'notes' =
-        item.status === 'ready' ? 'ready' : item.zone === 'inbox' ? 'inbox' : item.zone === 'workbench' ? 'workbench' : 'notes';
-      this.renderMediaRow(list, item, mode);
+    if (results.length > 0) {
+      const card = el.createDiv({ cls: 'weave-bento-card' });
+      const list = card.createDiv({ cls: 'weave-media-list' });
+      for (const item of results) {
+        const mode: 'inbox' | 'workbench' | 'ready' | 'notes' =
+          item.status === 'ready' ? 'ready' : item.zone === 'inbox' ? 'inbox' : item.zone === 'workbench' ? 'workbench' : 'notes';
+        this.renderMediaRow(list, item, mode);
+      }
+    }
+
+    if (matchedBookmarks.length > 0) {
+      const bmBar = el.createDiv({ cls: 'weave-section-bar weave-bm-search-head' });
+      bmBar.createSpan({ text: `网址收藏 · ${matchedBookmarks.length} 条`, cls: 'weave-section-label' });
+      const bmCard = el.createDiv({ cls: 'weave-bento-card' });
+      const bmList = bmCard.createDiv({ cls: 'weave-bm-bento-list' });
+      for (const item of matchedBookmarks) {
+        const host = extractBookmarkHost(item.url);
+        const row = bmList.createEl('a', {
+          cls: 'weave-bm-bento-row',
+          attr: { href: item.url, target: '_blank', rel: 'noopener noreferrer', title: item.note || item.url },
+        });
+        const icoBox = row.createDiv({ cls: `weave-bm-bento-ico is-tone-${getBookmarkTone(host)}` });
+        this.renderFaviconImage(icoBox, item, 'weave-bm-bento-fav', host || item.title);
+        const main = row.createDiv({ cls: 'weave-bm-bento-main' });
+        main.createSpan({ text: item.title, cls: 'weave-bm-bento-title' });
+        main.createSpan({ text: host, cls: 'weave-bm-bento-host' });
+        row.createSpan({ text: item.category, cls: 'weave-bm-bento-cat' });
+      }
     }
   }
 

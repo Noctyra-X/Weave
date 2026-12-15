@@ -8,6 +8,7 @@ export interface HomeWidgetsConfig {
   tasks: boolean;
   plans: boolean;
   memo: boolean;
+  bookmarks: boolean;
   workbench: boolean;
   inbox: boolean;
   commands: boolean;
@@ -21,6 +22,7 @@ export const DEFAULT_HOME_WIDGETS: HomeWidgetsConfig = {
   tasks: true,
   plans: true,
   memo: true,
+  bookmarks: true,
   workbench: true,
   inbox: true,
   commands: true,
@@ -36,6 +38,7 @@ export interface WeaveSettings {
   plansFolder: string;
   tasksFile: string;
   memoFile: string;
+  bookmarksFile: string;
   homePath: string;
   noteTemplatePath: string;
   planTemplatePath: string;
@@ -53,6 +56,7 @@ export const DEFAULT_SETTINGS: WeaveSettings = {
   plansFolder: 'Assets/Plans',
   tasksFile: 'Assets/Plans/Tasks.md',
   memoFile: 'Assets/Plans/Memo.md',
+  bookmarksFile: 'Assets/Plans/Bookmarks.md',
   homePath: 'Home/Home.md',
   noteTemplatePath: 'Assets/System/Templates/Note.md',
   planTemplatePath: 'Assets/System/Templates/Plan.md',
@@ -457,6 +461,7 @@ export interface SharedConfig {
   plans_folder: string;
   tasks_file: string;
   memo_file: string;
+  bookmarks_file: string;
   attachments_folder: string;
   clips_folder: string;
   pdf_folder: string;
@@ -495,6 +500,7 @@ export const DEFAULT_SHARED_CONFIG: SharedConfig = {
   plans_folder: 'Assets/Plans',
   tasks_file: 'Assets/Plans/Tasks.md',
   memo_file: 'Assets/Plans/Memo.md',
+  bookmarks_file: 'Assets/Plans/Bookmarks.md',
   attachments_folder: 'Assets/Attachments',
   clips_folder: 'Assets/Clips',
   pdf_folder: 'Assets/Attachments/PDF',
@@ -628,6 +634,7 @@ export function parseSharedConfig(fm: FrontmatterLike | null | undefined, mdBody
     cfg.plans_folder = dir(fm.plans_folder, cfg.plans_folder);
     cfg.tasks_file = s(fm.tasks_file) || cfg.tasks_file;
     cfg.memo_file = s(fm.memo_file) || cfg.memo_file;
+    cfg.bookmarks_file = s(fm.bookmarks_file) || cfg.bookmarks_file;
     cfg.attachments_folder = dir(fm.attachments_folder, cfg.attachments_folder);
     cfg.clips_folder = dir(fm.clips_folder, cfg.clips_folder);
     cfg.pdf_folder = dir(fm.pdf_folder, cfg.pdf_folder);
@@ -690,6 +697,8 @@ export function mergeConfigFromFrontmatter(
   if (tasks) next.tasksFile = tasks;
   const memo = strField(fm.memo_file);
   if (memo) next.memoFile = memo;
+  const bookmarks = strField(fm.bookmarks_file);
+  if (bookmarks) next.bookmarksFile = bookmarks;
   const home = strField(fm.home_path);
   if (home) next.homePath = home;
 
@@ -2083,4 +2092,256 @@ export function renderPlanTemplate(
     }
   }
   return out.replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
+// ══════════════════════════════════════════════════
+// 网址收藏（Assets/Plans/Bookmarks.md，与浏览器插件共用格式）
+// ══════════════════════════════════════════════════
+
+export interface BookmarkItem {
+  title: string;
+  url: string;
+  category: string;
+  note: string;
+  added: string;
+  cover?: string;
+  icon?: string;
+}
+
+export interface BookmarkInput {
+  title: string;
+  url: string;
+  category: string;
+  note?: string;
+  cover?: string;
+  icon?: string;
+  previousUrl?: string;
+}
+
+export const UNCLASSIFIED_BOOKMARK_CATEGORY = '待分类';
+export const DEFAULT_BOOKMARK_CATEGORIES = ['AI', '工具', '设计', '学习', '灵感'];
+
+export function normalizeBookmarkUrl(url: string): string {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    const cleanPath = u.pathname.replace(/\/+$/, '') || '';
+    return `${u.protocol}//${u.host.toLowerCase()}${cleanPath}${u.search}${u.hash}`;
+  } catch {
+    return raw.replace(/\/+$/, '');
+  }
+}
+
+export function extractBookmarkHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./i, '');
+  } catch {
+    return url;
+  }
+}
+
+function escapeBookmarkTitle(title: string): string {
+  return String(title || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\[/g, '【')
+    .replace(/\]/g, '】')
+    .trim();
+}
+
+function cleanBookmarkNote(note: string): string {
+  return String(note || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/`/g, "'")
+    .trim();
+}
+
+function encodeBookmarkMeta(v: string): string {
+  return encodeURI(v.trim()).replace(/-->/g, '%2D%2D%3E');
+}
+
+function decodeBookmarkMeta(v: string): string {
+  try {
+    return decodeURI(v.trim());
+  } catch {
+    return v.trim();
+  }
+}
+
+function parseBookmarkMetaComment(raw: string): { cover: string; icon: string } {
+  let cover = '';
+  let icon = '';
+  for (const part of raw.trim().split(/\s+/)) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq).toLowerCase();
+    const val = decodeBookmarkMeta(part.slice(eq + 1));
+    if (key === 'cover') cover = val;
+    else if (key === 'icon') icon = val;
+  }
+  return { cover, icon };
+}
+
+/** 解析纯 Markdown 网址收藏文件（## 分类 + - [标题](URL) — 备注 `YYYY-MM-DD` <!-- bm:... -->） */
+export function parseBookmarksMarkdown(md: string): BookmarkItem[] {
+  const raw = String(md || '').replace(/\r\n/g, '\n');
+  const body = raw.replace(/^---\n[\s\S]*?\n---\n?/, '');
+  const lines = body.split('\n');
+
+  let currentCat = '未分类';
+  const items: BookmarkItem[] = [];
+
+  for (const line of lines) {
+    const h = line.match(/^##\s+(.+?)\s*$/);
+    if (h) {
+      currentCat = h[1].trim() || '未分类';
+      continue;
+    }
+
+    const m = line.match(/^-\s+\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)(.*)$/i);
+    if (!m) continue;
+
+    const title = m[1].trim();
+    const url = m[2].trim();
+    let rest = (m[3] || '').trim();
+    let added = '';
+    let cover = '';
+    let icon = '';
+
+    const metaMatch = rest.match(/\s*<!--\s*bm:([^>]+?)\s*-->\s*$/i);
+    if (metaMatch) {
+      const parsed = parseBookmarkMetaComment(metaMatch[1]);
+      cover = parsed.cover;
+      icon = parsed.icon;
+      rest = rest.slice(0, metaMatch.index).trim();
+    }
+
+    const dateMatch = rest.match(/`(\d{4}-\d{2}-\d{2})`\s*$/);
+    if (dateMatch) {
+      added = dateMatch[1];
+      rest = rest.slice(0, dateMatch.index).trim();
+    }
+
+    const note = rest.replace(/^(?:—|--|-|:|：)\s*/, '').trim();
+    items.push({
+      title,
+      url,
+      category: currentCat,
+      note,
+      added,
+      ...(cover ? { cover } : {}),
+      ...(icon ? { icon } : {}),
+    });
+  }
+
+  return items;
+}
+
+export function serializeBookmarksMarkdown(items: BookmarkItem[], todayStr: string = localDate()): string {
+  const header = `---\ntype: bookmarks\nupdated: ${todayStr}\n---\n`;
+  if (items.length === 0) return `${header}\n`;
+
+  const groups = new Map<string, BookmarkItem[]>();
+  for (const item of items) {
+    const cat = item.category.trim() || '未分类';
+    const list = groups.get(cat) || [];
+    list.push(item);
+    groups.set(cat, list);
+  }
+
+  const sections: string[] = [];
+  for (const [cat, list] of groups.entries()) {
+    const rows = list.map((it) => {
+      const title = escapeBookmarkTitle(it.title) || it.url;
+      const note = cleanBookmarkNote(it.note);
+      const dateStr = it.added || todayStr;
+      const notePart = note ? ` — ${note}` : '';
+      const metaParts: string[] = [];
+      if (it.cover && it.cover.trim()) metaParts.push(`cover=${encodeBookmarkMeta(it.cover)}`);
+      if (it.icon && it.icon.trim()) metaParts.push(`icon=${encodeBookmarkMeta(it.icon)}`);
+      const metaPart = metaParts.length ? ` <!-- bm:${metaParts.join(' ')} -->` : '';
+      return `- [${title}](${it.url.trim()})${notePart} \`${dateStr}\`${metaPart}`;
+    });
+    sections.push(`## ${cat}\n${rows.join('\n')}`);
+  }
+
+  return `${header}\n${sections.join('\n\n')}\n`;
+}
+
+export function upsertBookmarkInMarkdown(
+  existingMd: string,
+  input: BookmarkInput,
+  todayStr: string = localDate(),
+): { markdown: string; updated: boolean; item: BookmarkItem } {
+  const url = String(input.url || '').trim();
+  const norm = normalizeBookmarkUrl(url);
+  const prevNorm = input.previousUrl ? normalizeBookmarkUrl(input.previousUrl) : '';
+  const category = String(input.category || '').trim() || UNCLASSIFIED_BOOKMARK_CATEGORY;
+  const title = escapeBookmarkTitle(input.title || '') || url;
+  const note = cleanBookmarkNote(input.note || '');
+
+  const items = parseBookmarksMarkdown(existingMd);
+  let updated = false;
+  let preservedCover = '';
+  let preservedIcon = '';
+  const filtered: BookmarkItem[] = [];
+  for (const it of items) {
+    const itNorm = normalizeBookmarkUrl(it.url);
+    if (itNorm === norm || (prevNorm && itNorm === prevNorm)) {
+      updated = true;
+      if (!preservedCover && it.cover) preservedCover = it.cover;
+      if (!preservedIcon && it.icon) preservedIcon = it.icon;
+      continue;
+    }
+    filtered.push(it);
+  }
+
+  const cover = input.cover !== undefined ? input.cover.trim() : preservedCover;
+  const icon = input.icon !== undefined ? input.icon.trim() : preservedIcon;
+
+  const nextItem: BookmarkItem = {
+    title,
+    url,
+    category,
+    note,
+    added: todayStr,
+    ...(cover ? { cover } : {}),
+    ...(icon ? { icon } : {}),
+  };
+  filtered.unshift(nextItem);
+
+  return {
+    markdown: serializeBookmarksMarkdown(filtered, todayStr),
+    updated,
+    item: nextItem,
+  };
+}
+
+export function removeBookmarkFromMarkdown(
+  existingMd: string,
+  url: string,
+  todayStr: string = localDate(),
+): string {
+  const norm = normalizeBookmarkUrl(url);
+  const items = parseBookmarksMarkdown(existingMd).filter((it) => normalizeBookmarkUrl(it.url) !== norm);
+  return serializeBookmarksMarkdown(items, todayStr);
+}
+
+export function collectBookmarkCategories(items: BookmarkItem[]): string[] {
+  const seen = new Set<string>([UNCLASSIFIED_BOOKMARK_CATEGORY, '未分类']);
+  const out: string[] = [];
+  for (const it of items) {
+    const c = it.category.trim();
+    if (c && !seen.has(c)) {
+      seen.add(c);
+      out.push(c);
+    }
+  }
+  for (const c of DEFAULT_BOOKMARK_CATEGORIES) {
+    if (!seen.has(c)) {
+      seen.add(c);
+      out.push(c);
+    }
+  }
+  return out;
 }

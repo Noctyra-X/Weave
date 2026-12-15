@@ -1,14 +1,20 @@
-import type { ClipResult, Message, PreviewResult } from '../lib/types';
+import type {
+  BookmarkMetaResult,
+  BookmarkResult,
+  ClipResult,
+  Message,
+  PreviewResult,
+} from '../lib/types';
 import { getSettings } from '../lib/settings';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const send = <T>(msg: Message) => chrome.runtime.sendMessage(msg) as Promise<T>;
 
 const METHOD_LABEL: Record<string, string> = {
-  readability: '通用',
-  selection: '选中内容',
+  readability: '正文',
+  selection: '选中',
   body: '整页',
-  wechat: '微信公众号',
+  wechat: '微信',
   zhihu: '知乎',
   'zhihu-zhuanlan': '知乎专栏',
   bilibili: 'B 站字幕',
@@ -18,22 +24,31 @@ const METHOD_LABEL: Record<string, string> = {
 };
 
 let tabId = 0;
-let titleEdited = false;
+let tabWindowId: number | undefined;
+let tabUrl = '';
+let tabTitle = '';
+let tabFavIconUrl = '';
+let thumbDataUrl = '';
 let configured = false;
+let titleEdited = false;
+let clipReady = false;
+let busy = false;
+let existingCategory = '';
 
-function showError(text: string) {
+function setError(text: string) {
   const el = $('error');
   el.textContent = text;
   el.hidden = !text;
 }
 
-/** 把正文 HTML 安全地放进小窗：去掉脚本、事件属性；图片不带 Referer（绕开防盗链） */
 function renderHtml(container: HTMLElement, html: string) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('script, style, iframe, object, embed, link, meta, form').forEach((n) => n.remove());
   for (const el of Array.from(doc.body.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
-      if (attr.name.startsWith('on') || attr.name === 'style' || /^\s*javascript:/i.test(attr.value)) el.removeAttribute(attr.name);
+      if (attr.name.startsWith('on') || attr.name === 'style' || /^\s*javascript:/i.test(attr.value)) {
+        el.removeAttribute(attr.name);
+      }
     }
   }
   doc.querySelectorAll('img').forEach((img) => {
@@ -45,39 +60,141 @@ function renderHtml(container: HTMLElement, html: string) {
   container.scrollTop = 0;
 }
 
-function showTab(which: 'rendered' | 'source') {
+function showPreviewTab(which: 'rendered' | 'source') {
   $('preview-rendered').hidden = which !== 'rendered';
   $('preview-source').hidden = which !== 'source';
   $('tab-rendered').classList.toggle('active', which === 'rendered');
   $('tab-source').classList.toggle('active', which === 'source');
 }
 
-function chip(text: string) {
-  const s = document.createElement('span');
-  s.className = 'chip';
-  s.textContent = text;
-  return s;
+function renderEmptyPreview(text: string) {
+  const box = document.createElement('div');
+  box.className = 'empty';
+  box.textContent = text;
+  $('preview-rendered').replaceChildren(box);
 }
 
-function render(p: PreviewResult) {
-  $('loading').hidden = true;
-  $('form').hidden = false;
+function renderSiteIcon(favIconUrl?: string) {
+  if (!favIconUrl || !/^https?:\/\//i.test(favIconUrl)) return;
+  const box = $('bm-icon-box');
+  const img = document.createElement('img');
+  img.src = favIconUrl;
+  img.alt = '';
+  img.onerror = () => img.remove();
+  img.onload = () => box.replaceChildren(img);
+}
+
+function renderClipPreview(p: PreviewResult) {
+  const clipBtn = $<HTMLButtonElement>('btn-clip');
   if (!p.ok) {
-    showError(p.error || '提取失败');
-    $('save').setAttribute('disabled', '');
-    $('preview-rendered').innerHTML = '<div class="empty">无法读取这个页面</div>';
+    clipReady = false;
+    clipBtn.disabled = true;
+    $('clip-stats').textContent = '当前页不支持正文提取';
+    renderEmptyPreview(p.error || '无法读取这个页面');
     return;
   }
-  if (!titleEdited) $<HTMLInputElement>('title').value = p.title || '';
+
+  clipReady = true;
+  clipBtn.disabled = !configured;
 
   if (p.html && p.length) renderHtml($('preview-rendered'), p.html);
-  else $('preview-rendered').innerHTML = '<div class="empty">没有提取到正文</div>';
+  else renderEmptyPreview('未提取到正文内容');
   $('preview-source').textContent = p.markdown || '';
 
-  const chips = [METHOD_LABEL[p.method || ''] || p.method || '', `${p.length ?? 0} 字`];
-  if (p.images) chips.push(`${p.images} 图`);
-  $('chips').replaceChildren(...chips.filter(Boolean).map(chip));
+  const parts: string[] = [];
+  const m = METHOD_LABEL[p.method || ''] || p.method || '';
+  if (m) parts.push(m);
+  parts.push(`${(p.length ?? 0).toLocaleString()} 字`);
+  if (p.images) parts.push(`${p.images} 图`);
+  $('clip-stats').textContent = parts.join(' · ');
   $('selection-row').hidden = !p.hasSelection;
+  $('sel-badge').hidden = !p.hasSelection;
+}
+
+function showDone(title: string, pathText: string, closeDelay: number) {
+  $('setup-wrap').hidden = true;
+  $('panel-main').hidden = true;
+  $('done').hidden = false;
+  $('done-title').textContent = title;
+  $('done-path').textContent = pathText;
+  setTimeout(() => window.close(), closeDelay);
+}
+
+async function doClipSave(selectionOnly: HTMLInputElement) {
+  const clipBtn = $<HTMLButtonElement>('btn-clip');
+  const bmBtn = $<HTMLButtonElement>('btn-bookmark');
+  if (busy || clipBtn.disabled || !clipReady) return;
+  busy = true;
+  clipBtn.disabled = true;
+  bmBtn.disabled = true;
+  $('btn-clip-label').textContent = '剪藏中…';
+  setError('');
+
+  const result = await send<ClipResult>({
+    type: 'clip',
+    tabId,
+    request: {
+      title: titleEdited ? $<HTMLInputElement>('title').value : undefined,
+      thought: $<HTMLTextAreaElement>('note').value,
+      selectionOnly: selectionOnly.checked,
+    },
+  });
+
+  if (result.ok) {
+    const extra = result.imagesFailed ? `\n${result.imagesFailed} 张图片下载失败，已保留原链接` : '';
+    showDone('已存入收集箱', `${result.path || ''}${extra}`, result.imagesFailed ? 2400 : 1000);
+  } else {
+    busy = false;
+    setError(result.error || '剪藏失败');
+    clipBtn.disabled = false;
+    bmBtn.disabled = !configured || !/^https?:\/\//i.test(tabUrl);
+    $('btn-clip-label').textContent = '剪藏正文';
+  }
+}
+
+async function doBookmarkSave() {
+  const clipBtn = $<HTMLButtonElement>('btn-clip');
+  const bmBtn = $<HTMLButtonElement>('btn-bookmark');
+  if (busy || bmBtn.disabled) return;
+  const url = tabUrl.trim();
+  if (!/^https?:\/\//i.test(url)) {
+    setError('当前页面不是可收藏的 http/https 网址');
+    return;
+  }
+  busy = true;
+  bmBtn.disabled = true;
+  clipBtn.disabled = true;
+  const prevLabel = $('btn-bookmark-label').textContent || '收藏网址';
+  $('btn-bookmark-label').textContent = '收藏中…';
+  setError('');
+
+  const res = await send<BookmarkResult>({
+    type: 'bookmark-save',
+    tabId,
+    windowId: tabWindowId,
+    request: {
+      url,
+      title: $<HTMLInputElement>('title').value.trim() || tabTitle || url,
+      category: existingCategory,
+      note: $<HTMLTextAreaElement>('note').value.trim(),
+      ...(tabFavIconUrl && /^https?:\/\//i.test(tabFavIconUrl) ? { icon: tabFavIconUrl } : {}),
+      ...(thumbDataUrl ? { coverDataUrl: thumbDataUrl } : {}),
+    },
+  });
+
+  if (res.ok) {
+    showDone(
+      res.updated ? '已更新收藏' : '已收藏网址',
+      `${res.category || ''} · ${res.path || ''}`,
+      950,
+    );
+  } else {
+    busy = false;
+    setError(res.error || '收藏失败');
+    bmBtn.disabled = false;
+    clipBtn.disabled = !configured || !clipReady;
+    $('btn-bookmark-label').textContent = prevLabel;
+  }
 }
 
 async function main() {
@@ -90,56 +207,76 @@ async function main() {
   $('open-options').addEventListener('click', openOptions);
   $('setup-link').addEventListener('click', openOptions);
 
-  configured = !!(await getSettings()).apiKey;
-  $('setup').hidden = configured;
-  $<HTMLButtonElement>('save').disabled = !configured;
+  const settings = await getSettings();
+  configured = !!settings.apiKey;
+  $('setup-wrap').hidden = configured;
 
-  if (!tab?.id) {
-    render({ ok: false, error: '找不到当前标签页' });
-    return;
-  }
-  tabId = tab.id;
+  tabUrl = tab?.url || '';
+  tabTitle = tab?.title || '';
+  tabWindowId = tab?.windowId;
+  tabFavIconUrl = tab?.favIconUrl || '';
+
+  const isHttp = /^https?:\/\//i.test(tabUrl);
+  $<HTMLButtonElement>('btn-bookmark').disabled = !configured || !isHttp;
+  $<HTMLButtonElement>('btn-clip').disabled = true;
+
+  $<HTMLInputElement>('title').value = tabTitle;
+  $('site-url').textContent = tabUrl || '当前页面不支持收藏';
+  renderSiteIcon(tabFavIconUrl);
 
   $('title').addEventListener('input', () => (titleEdited = true));
-  $('tab-rendered').addEventListener('click', () => showTab('rendered'));
-  $('tab-source').addEventListener('click', () => showTab('source'));
+  $('tab-rendered').addEventListener('click', () => showPreviewTab('rendered'));
+  $('tab-source').addEventListener('click', () => showPreviewTab('source'));
 
   const selectionOnly = $<HTMLInputElement>('selection-only');
   selectionOnly.addEventListener('change', async () => {
-    render(await send<PreviewResult>({ type: 'preview', tabId, selectionOnly: selectionOnly.checked }));
+    renderClipPreview(await send<PreviewResult>({ type: 'preview', tabId, selectionOnly: selectionOnly.checked }));
   });
 
-  const save = $<HTMLButtonElement>('save');
-  save.addEventListener('click', async () => {
-    save.disabled = true;
-    save.textContent = '保存中…';
-    showError('');
-    const result = await send<ClipResult>({
-      type: 'clip',
-      tabId,
-      request: {
-        title: $<HTMLInputElement>('title').value,
-        thought: $<HTMLTextAreaElement>('thought').value,
-        selectionOnly: selectionOnly.checked,
-      },
-    });
-    if (result.ok) {
-      $('form').hidden = true;
-      $('done').hidden = false;
-      $('done-path').textContent = result.path + (result.imagesFailed ? `\n${result.imagesFailed} 张图片下载失败，保留了原链接` : '');
-      setTimeout(() => window.close(), result.imagesFailed ? 2500 : 1200);
-    } else {
-      showError(result.error || '保存失败');
-      save.disabled = false;
-      save.textContent = '保存';
+  $('btn-clip').addEventListener('click', () => void doClipSave(selectionOnly));
+  $('btn-bookmark').addEventListener('click', () => void doBookmarkSave());
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      void doBookmarkSave();
     }
   });
 
-  // 有选中内容时默认只保存选中的部分
+  // 1) 静默捕获当前页 16:9 首屏缩略图
+  if (isHttp) {
+    void send<{ dataUrl?: string | null }>({ type: 'bookmark-thumb', windowId: tabWindowId }).then((res) => {
+      if (res?.dataUrl) {
+        thumbDataUrl = res.dataUrl;
+        $<HTMLImageElement>('bm-thumb').src = res.dataUrl;
+        $('bm-thumb-wrap').hidden = false;
+      }
+    });
+  }
+
+  // 2) 静默查重（若已收藏则保留原分类与备注）
+  if (configured && isHttp) {
+    void send<BookmarkMetaResult>({ type: 'bookmark-meta', url: tabUrl }).then((meta) => {
+      if (meta?.existing) {
+        $('bm-dup').hidden = false;
+        $('btn-bookmark-label').textContent = '更新收藏';
+        existingCategory = meta.existing.category || '';
+        if (!$<HTMLTextAreaElement>('note').value && meta.existing.note) {
+          $<HTMLTextAreaElement>('note').value = meta.existing.note;
+        }
+      }
+    });
+  }
+
+  // 3) 静默在后台解析正文（不阻塞秒速收藏）
+  if (!tab?.id) {
+    renderClipPreview({ ok: false, error: '找不到当前标签页' });
+    return;
+  }
+  tabId = tab.id;
   const first = await send<PreviewResult>({ type: 'preview', tabId, selectionOnly: true });
   if (first.ok && first.hasSelection) selectionOnly.checked = true;
-  render(first);
-  if (first.ok) $<HTMLTextAreaElement>('thought').focus();
+  renderClipPreview(first);
 }
 
 main();

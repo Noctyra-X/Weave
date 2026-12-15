@@ -3150,3 +3150,443 @@ button.weave-memo-op-btn.is-done {
   font-size: 13px;
 }
 
+/* ── 网址收藏（Overview Bento + 独立「收藏」Tab + 新增/编辑弹窗） ── */
+.weave-bm-bento-empty {
+  margin-top: 2px;
+}
+
+.weave-bm-bento-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.weave-bm-bento-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  margin: 0 -8px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.14s ease;
+}
+
+.weave-bm-bento-row:hover {
+  background: var(--background-modifier-hover);
+  text-decoration: none;
+}
+
+.weave-bm-bento-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  overflow: hidden;
+}
+
+.weave-bm-bento-fav {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  display: block;
+}
+
+.weave-bm-monogram {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: -0.02em;
+}
+
+.weave-bm-bento-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.weave-bm-bento-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-bm-bento-host {
+  font-size: 11px;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-bm-bento-cat {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  padding: 1px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+/* 收藏卡片封面区（16:9 实景图或域名柔光玻璃封面） */
+.weave-bm-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+
+.weave-bm-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.weave-bm-card:hover .weave-bm-cover-img {
+  transform: scale(1.03);
+}
+
+.weave-bm-cover.is-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.weave-bm-cover.is-fallback.is-tone-indigo {
+  background: radial-gradient(circle at 20% 20%, rgba(99, 102, 241, 0.16), transparent 62%),
+    radial-gradient(circle at 85% 85%, rgba(56, 189, 248, 0.14), transparent 58%),
+    var(--background-secondary);
+}
+
+.weave-bm-cover.is-fallback.is-tone-teal {
+  background: radial-gradient(circle at 18% 22%, rgba(20, 184, 166, 0.17), transparent 62%),
+    radial-gradient(circle at 84% 82%, rgba(52, 211, 153, 0.14), transparent 58%),
+    var(--background-secondary);
+}
+
+.weave-bm-cover.is-fallback.is-tone-amber {
+  background: radial-gradient(circle at 22% 20%, rgba(245, 158, 11, 0.17), transparent 62%),
+    radial-gradient(circle at 82% 85%, rgba(251, 146, 60, 0.14), transparent 58%),
+    var(--background-secondary);
+}
+
+.weave-bm-cover.is-fallback.is-tone-rose {
+  background: radial-gradient(circle at 20% 18%, rgba(244, 63, 94, 0.15), transparent 62%),
+    radial-gradient(circle at 85% 84%, rgba(232, 121, 249, 0.13), transparent 58%),
+    var(--background-secondary);
+}
+
+.weave-bm-cover.is-fallback.is-tone-sky {
+  background: radial-gradient(circle at 20% 20%, rgba(14, 165, 233, 0.17), transparent 62%),
+    radial-gradient(circle at 84% 84%, rgba(129, 140, 248, 0.14), transparent 58%),
+    var(--background-secondary);
+}
+
+.weave-bm-cover.is-fallback.is-tone-violet {
+  background: radial-gradient(circle at 22% 18%, rgba(139, 92, 246, 0.16), transparent 62%),
+    radial-gradient(circle at 82% 84%, rgba(236, 72, 153, 0.13), transparent 58%),
+    var(--background-secondary);
+}
+
+.weave-bm-fallback-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.weave-bm-fallback-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--background-primary) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 80%, transparent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+}
+
+.weave-bm-card:hover .weave-bm-fallback-badge {
+  transform: translateY(-2px);
+}
+
+.weave-bm-fallback-ico {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+  border-radius: 4px;
+}
+
+.weave-bm-fallback-badge .weave-bm-monogram {
+  font-size: 16px;
+}
+
+.weave-bm-fallback-host {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  opacity: 0.85;
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-bm-cover-overlay {
+  position: absolute;
+  inset: 8px 8px auto 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.weave-bm-cover-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-normal);
+  background: color-mix(in srgb, var(--background-primary) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 75%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.weave-bm-cover-ext {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--background-primary) 80%, transparent);
+  border: 1px solid color-mix(in srgb, var(--background-modifier-border) 75%, transparent);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 0.16s ease, transform 0.16s ease, color 0.16s ease;
+}
+
+.weave-bm-cover-ext svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-bm-card:hover .weave-bm-cover-ext {
+  opacity: 1;
+  transform: translateY(0);
+  color: var(--text-normal);
+}
+
+.weave-bm-body {
+  padding-top: 11px;
+}
+
+.weave-bm-card .weave-note-card-foot {
+  position: relative;
+}
+
+.weave-bm-foot-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.weave-bm-card .weave-card-foot-ops {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px 3px 2px 14px;
+  border-radius: 7px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--background-primary) 22%,
+    var(--background-primary) 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+.weave-bm-card:hover .weave-card-foot-ops,
+.weave-bm-card:focus-within .weave-card-foot-ops {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.weave-bm-foot-fav {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--background-secondary);
+}
+
+.weave-bm-foot-fav-img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  display: block;
+}
+
+.weave-bm-foot-fav .weave-bm-monogram {
+  font-size: 9.5px;
+}
+
+.weave-bm-host {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-bm-date {
+  flex-shrink: 0;
+  color: var(--text-faint);
+}
+
+.weave-bm-url-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weave-bm-url-row .weave-bm-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.weave-bm-fetch-btn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.weave-bm-fetch-btn:hover:not(:disabled) {
+  background: var(--background-modifier-hover);
+}
+
+.weave-bm-fetch-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.weave-bm-search-head {
+  margin-top: 14px;
+}
+
+.weave-bm-modal h3 {
+  margin: 0 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.weave-bm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.weave-bm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.weave-bm-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.weave-bm-input {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 13px;
+}
+
+.weave-bm-input:focus {
+  border-color: var(--interactive-accent);
+  outline: none;
+}
+
+.weave-bm-cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.weave-bm-cat-pills button.weave-chip {
+  appearance: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.weave-bm-cat-pills button.weave-chip:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.weave-bm-cat-pills button.weave-chip.is-active {
+  background: var(--text-normal);
+  color: var(--background-primary);
+  border-color: var(--text-normal);
+}
+
+.weave-bm-cat-custom {
+  margin-top: 2px;
+}
+
+

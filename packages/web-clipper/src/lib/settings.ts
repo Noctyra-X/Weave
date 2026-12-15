@@ -9,6 +9,9 @@ export async function getSettings(): Promise<Settings> {
   if (merged.clipsFolder === 'Attachments/Clips' || merged.clipsFolder === 'Assets/Attachments/Clips') {
     merged.clipsFolder = DEFAULT_SETTINGS.clipsFolder;
   }
+  if (!merged.bookmarksFile || !merged.bookmarksFile.trim()) {
+    merged.bookmarksFile = DEFAULT_SETTINGS.bookmarksFile;
+  }
   return merged;
 }
 

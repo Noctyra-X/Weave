@@ -68,6 +68,7 @@ const DEFAULT_CONFIG = {
   notes_folder: 'Notes',
   plans_folder: 'Assets/Plans',
   tasks_file: 'Assets/Plans/Tasks.md',
+  bookmarks_file: 'Assets/Plans/Bookmarks.md',
   attachments_folder: 'Assets/Attachments',
   clips_folder: 'Assets/Clips',
   pdf_folder: 'Assets/Attachments/PDF',
@@ -187,6 +188,7 @@ function loadConfig() {
     notes_folder: normDir(raw.notes_folder, DEFAULT_CONFIG.notes_folder),
     plans_folder: normDir(raw.plans_folder, DEFAULT_CONFIG.plans_folder),
     tasks_file: String(raw.tasks_file ?? '').trim() || DEFAULT_CONFIG.tasks_file,
+    bookmarks_file: String(raw.bookmarks_file ?? '').trim() || DEFAULT_CONFIG.bookmarks_file,
     attachments_folder: normDir(raw.attachments_folder, DEFAULT_CONFIG.attachments_folder),
     clips_folder: normDir(raw.clips_folder, DEFAULT_CONFIG.clips_folder),
     pdf_folder: normDir(raw.pdf_folder, DEFAULT_CONFIG.pdf_folder),
@@ -436,6 +438,39 @@ function cmdConfig() {
   };
 }
 
+function parseUnclassifiedBookmarks(bookmarksRelPath) {
+  const full = path.join(VAULT, bookmarksRelPath);
+  if (!fs.existsSync(full)) return { file: bookmarksRelPath, count: 0, categories: [], items: [] };
+  const raw = fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n');
+  const body = raw.replace(/^---\n[\s\S]*?\n---\n?/, '');
+  let curCat = '待分类';
+  const categories = [];
+  const items = [];
+  for (const line of body.split('\n')) {
+    const h = line.match(/^##\s+(.+?)\s*$/);
+    if (h) {
+      curCat = h[1].trim() || '待分类';
+      if (curCat !== '待分类' && curCat !== '未分类' && !categories.includes(curCat)) {
+        categories.push(curCat);
+      }
+      continue;
+    }
+    if (curCat !== '待分类' && curCat !== '未分类') continue;
+    const m = line.match(/^-\s+\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)(.*)$/i);
+    if (!m) continue;
+    let rest = (m[3] || '').trim().replace(/\s*<!--\s*bm:[^>]+?\s*-->\s*$/i, '').trim();
+    let added = '';
+    const dm = rest.match(/`(\d{4}-\d{2}-\d{2})`\s*$/);
+    if (dm) {
+      added = dm[1];
+      rest = rest.slice(0, dm.index).trim();
+    }
+    const note = rest.replace(/^(?:—|--|-|:|：)\s*/, '').trim();
+    items.push({ title: m[1].trim(), url: m[2].trim(), note, added });
+  }
+  return { file: bookmarksRelPath, count: items.length, categories, items };
+}
+
 function cmdPending() {
   const cfg = loadConfig();
   const notes = allNotes();
@@ -446,6 +481,7 @@ function cmdPending() {
     triage: notes.filter((n) => inFolder(n, cfg.inbox_folder) && (!n.hasFrontmatter || s(n) === 'inbox' || !s(n)) && (!n.fm.summary || !n.fm.ai_recommend)).map(summaryOf),
     moveToWorkbench: notes.filter((n) => inFolder(n, cfg.inbox_folder) && s(n) === 'learning').map(summaryOf),
     ready: notes.filter((n) => (inFolder(n, cfg.inbox_folder) || inFolder(n, cfg.workbench_folder)) && s(n) === 'ready').map(summaryOf),
+    unclassifiedBookmarks: parseUnclassifiedBookmarks(cfg.bookmarks_file),
     waitingForUser: {
       inboxDecided: notes.filter((n) => inFolder(n, cfg.inbox_folder) && s(n) === 'inbox' && n.fm.summary && n.fm.ai_recommend).length,
       learning: notes.filter((n) => inFolder(n, cfg.workbench_folder) && s(n) === 'learning').length,

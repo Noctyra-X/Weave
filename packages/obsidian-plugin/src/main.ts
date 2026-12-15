@@ -1,4 +1,4 @@
-import { MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, debounce } from 'obsidian';
+import { MarkdownView, Menu, Notice, Plugin, TAbstractFile, TFile, debounce, requestUrl } from 'obsidian';
 import {
   DEFAULT_HOME_WIDGETS,
   DEFAULT_SETTINGS,
@@ -16,6 +16,7 @@ import {
   moveTaskSectionInMarkdown,
   normalizeFolder,
   parseSharedConfig,
+  removeBookmarkFromMarkdown,
   removeTaskLineFromMarkdown,
   renameTaskLineInMarkdown,
   renderNoteTemplate,
@@ -24,12 +25,15 @@ import {
   replaceCategoryRulesInMarkdown,
   resolveTargetPath,
   sanitizeTitle,
+  serializeBookmarksMarkdown,
   serializeMemoItems,
   serializeMemoMarkdown,
+  type BookmarkInput,
   type MemoItem,
   toggleMilestoneFocusInMarkdown,
   toggleMilestoneInMarkdown,
   toggleTaskInMarkdown,
+  upsertBookmarkInMarkdown,
   type CategoryRule,
   type NoteContext,
   type PlanHorizon,
@@ -328,6 +332,14 @@ export default class WeavePlugin extends Plugin {
     });
 
     this.addCommand({
+      id: 'open-bookmarks',
+      name: '打开网址收藏（Bookmarks.md）',
+      callback: () => {
+        void this.openBookmarksFile();
+      },
+    });
+
+    this.addCommand({
       id: 'open-dashboard',
       name: '打开工作台主页',
       callback: () => {
@@ -585,6 +597,176 @@ export default class WeavePlugin extends Plugin {
     this.markSelfWrite(file.path);
     await this.app.vault.process(file, () => serializeMemoMarkdown(body, localDate()));
     this.markSelfWrite(file.path);
+  }
+
+  async ensureBookmarksFile(): Promise<TFile> {
+    const bmPath =
+      this.settings.bookmarksFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Bookmarks.md';
+    const existing = this.app.vault.getAbstractFileByPath(bmPath);
+    if (existing instanceof TFile) return existing;
+
+    const slash = bmPath.lastIndexOf('/');
+    if (slash > 0) await this.ensureFolderExists(bmPath.slice(0, slash));
+    this.markSelfWrite(bmPath);
+    const created = await this.app.vault.create(bmPath, serializeBookmarksMarkdown([], localDate()));
+    this.markSelfWrite(created.path);
+    return created;
+  }
+
+  async openBookmarksFile(): Promise<void> {
+    const file = await this.ensureBookmarksFile();
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.openFile(file);
+  }
+
+  async saveBookmark(input: BookmarkInput): Promise<boolean> {
+    const cleanUrl = String(input.url || '').trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) {
+      new Notice('请输入以 http:// 或 https:// 开头的有效网址');
+      return false;
+    }
+    const file = await this.ensureBookmarksFile();
+    let isUpdated = false;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => {
+      const res = upsertBookmarkInMarkdown(content, { ...input, url: cleanUrl }, localDate());
+      isUpdated = res.updated;
+      return res.markdown;
+    });
+    this.markSelfWrite(file.path);
+    new Notice(isUpdated ? '已更新网址收藏' : '已收藏网址');
+    await this.refreshHomeViewsNow();
+    return true;
+  }
+
+  async fetchBookmarkPageMeta(url: string): Promise<{ title?: string; cover?: string; icon?: string }> {
+    const cleanUrl = String(url || '').trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) return {};
+    try {
+      const resp = await requestUrl({
+        url: cleanUrl,
+        method: 'GET',
+        headers: {
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+        },
+        throw: false,
+      });
+      if (resp.status < 200 || resp.status >= 400 || !resp.text) return {};
+      const headEnd = resp.text.search(/<\/head>/i);
+      const html = headEnd > 0 ? resp.text.slice(0, headEnd + 7) : resp.text.slice(0, 300_000);
+      const resolveUrl = (raw: string): string => {
+        const s = raw.trim().replace(/&amp;/g, '&');
+        if (!s || /^data:/i.test(s)) return '';
+        try {
+          const u = new URL(s, cleanUrl);
+          return /^https?:$/i.test(u.protocol) ? u.href : '';
+        } catch {
+          return '';
+        }
+      };
+
+      const pickMeta = (attrName: string, attrVal: string): string => {
+        const re1 = new RegExp(
+          `<meta[^>]+${attrName}=["']${attrVal}["'][^>]+content=["']([^"']+)["']`,
+          'i',
+        );
+        const re2 = new RegExp(
+          `<meta[^>]+content=["']([^"']+)["'][^>]+${attrName}=["']${attrVal}["']`,
+          'i',
+        );
+        return (html.match(re1)?.[1] || html.match(re2)?.[1] || '').trim();
+      };
+
+      const ogTitle = pickMeta('property', 'og:title') || pickMeta('name', 'twitter:title');
+      const rawTitle = ogTitle || (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '');
+      const title = rawTitle.replace(/\s+/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').trim();
+
+      const rawCover =
+        pickMeta('property', 'og:image') ||
+        pickMeta('property', 'og:image:secure_url') ||
+        pickMeta('name', 'twitter:image') ||
+        pickMeta('name', 'twitter:image:src');
+      const cover = resolveUrl(rawCover);
+
+      const linkTags = html.match(/<link\b[^>]*>/gi) || [];
+      let bestIcon = '';
+      let bestScore = 0;
+      for (const tag of linkTags) {
+        const rel = (tag.match(/\brel=["']([^"']+)["']/i)?.[1] || '').toLowerCase();
+        if (!rel.includes('icon') || rel.includes('mask-icon')) continue;
+        const href = tag.match(/\bhref=["']([^"']+)["']/i)?.[1] || '';
+        const resolved = resolveUrl(href);
+        if (!resolved) continue;
+        const hasSizes = /\bsizes=["'][^"']+["']/i.test(tag);
+        const isSvg = /\.svg(?:$|\?)/i.test(resolved);
+        const sc = rel.includes('shortcut')
+          ? 1
+          : rel.includes('apple-touch-icon')
+            ? 3
+            : hasSizes || isSvg
+              ? 4
+              : 2;
+        if (sc >= bestScore) {
+          bestScore = sc;
+          bestIcon = resolved;
+        }
+      }
+      const icon = bestIcon;
+
+      return {
+        ...(title ? { title } : {}),
+        ...(cover ? { cover } : {}),
+        ...(icon ? { icon } : {}),
+      };
+    } catch {
+      return {};
+    }
+  }
+
+  async enrichBookmarkVisual(item: {
+    url: string;
+    title: string;
+    category: string;
+    note: string;
+  }): Promise<boolean> {
+    const meta = await this.fetchBookmarkPageMeta(item.url);
+    if (!meta.cover && !meta.icon) {
+      new Notice('该网页未提供公开封面图，保留默认图标样式');
+      return false;
+    }
+    const file = await this.ensureBookmarksFile();
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => {
+      const res = upsertBookmarkInMarkdown(
+        content,
+        {
+          url: item.url,
+          title: item.title,
+          category: item.category,
+          note: item.note,
+          ...(meta.cover ? { cover: meta.cover } : {}),
+          ...(meta.icon ? { icon: meta.icon } : {}),
+        },
+        localDate(),
+      );
+      return res.markdown;
+    });
+    this.markSelfWrite(file.path);
+    new Notice(meta.cover ? '已自动抓取网页封面图' : '已更新网站图标');
+    await this.refreshHomeViewsNow();
+    return true;
+  }
+
+  async removeBookmark(url: string): Promise<void> {
+    const bmPath =
+      this.settings.bookmarksFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Bookmarks.md';
+    const file = this.app.vault.getAbstractFileByPath(bmPath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => removeBookmarkFromMarkdown(content, url, localDate()));
+    this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
   }
 
   async promoteMemoItemToNote(item: MemoItem, remainingItems: MemoItem[]): Promise<void> {

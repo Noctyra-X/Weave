@@ -1,6 +1,6 @@
 ---
 name: weave-file
-description: Weave（思纬）Vault 的 AI 入库关口。把 Inbox 和 Workbench 里所有 status 为 ready 的内容（外部资料、手写笔记、Agent 产出）去重、规范化、润色、自动填写属性和相关链接，然后移进 Notes；同时把用户标为 learning 的资料移到 Workbench。用户说"入库"、"整理一下"、"归档 ready 的笔记"、"file" 时使用；说"预览入库"或"dry-run"时只出计划不改文件。
+description: Weave（思纬）Vault 的 AI 入库关口。把 Inbox 和 Workbench 里所有 status 为 ready 的内容（外部资料、手写笔记、Agent 产出）去重、规范化、润色、自动填写属性和相关链接，然后移进 Notes；同时把用户标为 learning 的资料移到 Workbench，并自动归类 Assets/Plans/Bookmarks.md 中「待分类」的网址收藏。用户说"入库"、"整理一下"、"归档 ready 的笔记"、"分类一下网址收藏"、"file" 时使用；说"预览入库"或"dry-run"时只出计划不改文件。
 ---
 
 # weave-file：AI 入库关口
@@ -12,7 +12,7 @@ description: Weave（思纬）Vault 的 AI 入库关口。把 Inbox 和 Workbenc
 1. 运行 `node scripts/vault-index.mjs where` 确认 `<vaultPath>`、`<vaultName>` 与 `isGitRepo`（若 `needsSetup: true` 先走 `weave-setup` 询问并绑定仓库）
 2. 读 `<vaultPath>/Assets/System/Memory/preferences.md`，运行 `node scripts/vault-index.mjs config` 与 `node scripts/vault-index.mjs taxonomy`（以 `Config.md` 里的 `notes_categories`、`summary_max_chars`、`related_max`、`daily_ai_log` 等为准）
 3. 运行 `node scripts/vault-index.mjs pending`
-   - `moveToWorkbench` 和 `ready` 都为空：告诉用户没有要入库的内容，顺便报告 `waitingForUser` 的数量，结束
+   - `moveToWorkbench`、`ready` 和 `unclassifiedBookmarks.count` 都为空：告诉用户没有要入库或待分类的内容，顺便报告 `waitingForUser` 的数量，结束
 4. **预览模式**（用户说了"预览"、"dry-run"、"先看看"）：按下面的步骤只做判断，输出第 5 步的报告表格，**不改任何文件**，结束
 5. **建检查点**（仅当 `isGitRepo: true` 时执行；若未用 Git 如 Fast Note Sync，直接跳过本步）：运行 `git -C "<vaultPath>" status --porcelain`。有未提交的改动就先提交：
    ```powershell
@@ -89,6 +89,14 @@ obsidian vault=Weave move path="Workbench/新标题.md" to="Notes/<分类>/"
 2. 把文件移到 `Notes/<分类>/<文件名>.md`
 
 只放入固定的 6 个一级分类目录，不建二级子目录。剪藏原档 `Assets/Clips/*.html` 和年月图片目录都不用改名，链接照样有效。
+
+## 2.5 归类「待分类」网址收藏（如有）
+
+当 `pending` 返回 `unclassifiedBookmarks.count > 0`（或用户明确要求整理网址收藏）时，读取 `Assets/Plans/Bookmarks.md`：
+- **只移动 `## 待分类`（和 `## 未分类`）下的条目**，用户已经归类好的条目**原样保留、绝不改动或删除**。
+- 根据网址标题、域名与用户备注，优先归入 `Bookmarks.md` 已有分类（如 `AI`、`工具`、`设计`、`学习`、`灵感`、`开发`、`摄影` 等简洁中文分类）；仅当所有已有分类都不合适时才新增简洁分类。
+- 严格保持单行 Markdown 格式 `- [标题](URL) — 备注 \`YYYY-MM-DD\``（保留原日期、原备注及行尾隐藏的 `<!-- bm:... -->` 封面/图标元数据，**绝不删改**；仅在备注为空且能从标题/域名准确判断用途时可选补一句 ≤ 20 字的极简说明，不编造），更新 frontmatter 的 `updated`；若 `## 待分类` 已清空则移除该空标题。
+- 归类结果在日志和第 5 步报告中列出。
 
 ## 3. 记日志
 

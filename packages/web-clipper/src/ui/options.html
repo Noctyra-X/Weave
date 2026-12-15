@@ -2,95 +2,255 @@
 <html lang="zh">
 <head>
   <meta charset="utf-8">
-  <title>Weave 剪藏 · 设置</title>
+  <title>Weave · 扩展设置</title>
   <link rel="stylesheet" href="common.css">
   <style>
-    body { background: var(--surface); font-size: 14px; }
-    .wrap { max-width: 560px; margin: 40px auto; padding: 0 20px; }
-    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; }
-    .brand img { width: 32px; height: 32px; }
-    .brand h1 { margin: 0; font-size: 18px; }
+    body {
+      background: var(--bg-subtle);
+      font-size: 13.5px;
+    }
 
-    .card { background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; margin-bottom: 14px; }
-    .card h2 { margin: 0 0 14px; font-size: 13px; font-weight: 600; color: var(--muted); }
+    .wrap {
+      max-width: 540px;
+      margin: 52px auto;
+      padding: 0 20px 60px;
+    }
 
-    .field + .field { margin-top: 12px; }
-    .field label { display: block; margin-bottom: 5px; font-size: 13px; font-weight: 500; }
-    .with-btn { display: flex; gap: 8px; }
-    .with-btn input { flex: 1; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
 
-    .test-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
-    .test-row .banner { flex: 1; }
+    .brand img {
+      width: 36px;
+      height: 36px;
+      display: block;
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.14));
+    }
 
-    details { margin-top: 14px; font-size: 13px; }
-    summary { cursor: pointer; color: var(--muted); }
-    summary:hover { color: var(--fg); }
-    details ol { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
-    details li { margin: 4px 0; }
-    code { padding: 1px 5px; border-radius: 4px; background: var(--surface); font: 12px ui-monospace, Consolas, monospace; }
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.025em;
+    }
 
-    .grid { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; }
-    .grid label { display: block; margin-bottom: 5px; font-size: 12px; color: var(--muted); }
-    .toggles { display: flex; gap: 24px; margin-top: 16px; }
+    .brand-sub {
+      margin: 2px 0 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
 
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-    .saved { position: fixed; right: 20px; bottom: 20px; padding: 6px 12px; border-radius: 8px; background: var(--fg); color: var(--bg);
-             font-size: 12px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-    .saved.show { opacity: .9; }
+    .card {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .card-title {
+      margin: 0 0 16px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--muted);
+    }
+
+    .field + .field {
+      margin-top: 14px;
+    }
+
+    .field label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--fg-soft);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
+      font-size: 12.5px !important;
+    }
+
+    .with-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .with-btn input {
+      flex: 1;
+    }
+
+    .test-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .test-row .banner {
+      flex: 1;
+    }
+
+    details {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+      font-size: 12.5px;
+    }
+
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 500;
+      user-select: none;
+    }
+
+    summary:hover {
+      color: var(--fg);
+    }
+
+    details ol {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      line-height: 1.75;
+    }
+
+    code {
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface);
+      font: 12px ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--fg-soft);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .grid-2 label {
+      display: block;
+      margin-bottom: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 24px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .row-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--fg-soft);
+    }
+
+    .saved {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--ink-fg);
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+
+    .saved.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="brand">
       <img src="icons/128.png" alt="">
-      <h1>Weave 剪藏</h1>
+      <div>
+        <h1 class="brand-title">Weave 剪藏</h1>
+        <p class="brand-sub">极简网页剪藏与网址收藏，直连本地 Obsidian</p>
+      </div>
     </div>
 
     <section class="card">
-      <h2>连接 Obsidian</h2>
+      <div class="card-title">OBSIDIAN 连接</div>
       <div class="field">
         <label for="apiUrl">接口地址</label>
-        <input id="apiUrl" type="url" placeholder="http://127.0.0.1:27123">
+        <input id="apiUrl" class="mono" type="url" placeholder="http://127.0.0.1:27123">
       </div>
       <div class="field">
         <label for="apiKey">API Key</label>
         <div class="with-btn">
-          <input id="apiKey" type="password" placeholder="粘贴 Local REST API 的 API Key">
-          <button class="icon" id="toggle-key" title="显示 / 隐藏">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          <input id="apiKey" class="mono" type="password" placeholder="粘贴 Local REST API 密钥">
+          <button class="icon" id="toggle-key" title="显示 / 隐藏" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
       </div>
       <div class="test-row">
-        <button class="primary" id="test">测试连接</button>
+        <button class="primary" id="test" type="button">测试连接</button>
         <div class="banner" id="status" hidden></div>
       </div>
       <details>
-        <summary>怎么获取？</summary>
+        <summary>如何获取 API Key？</summary>
         <ol>
-          <li>Obsidian 安装并启用社区插件 <b>Local REST API</b></li>
-          <li>在插件设置里打开 <b>Enable Non-encrypted (HTTP) Server</b>，接口地址填 <code>http://127.0.0.1:27123</code></li>
-          <li>复制插件设置里的 API Key，粘贴到上面</li>
+          <li>在 Obsidian 启用社区插件 <b>Local REST API</b></li>
+          <li>打开 <b>Enable Non-encrypted (HTTP) Server</b>，接口地址填 <code>http://127.0.0.1:27123</code></li>
+          <li>复制插件设置里的 API Key 粘贴到上方</li>
         </ol>
       </details>
     </section>
 
     <section class="card">
-      <h2>保存到</h2>
-      <div class="grid">
-        <div><label for="inboxFolder">笔记</label><input id="inboxFolder" type="text"></div>
-        <div><label for="attachmentsFolder">图片</label><input id="attachmentsFolder" type="text"></div>
-        <div><label for="clipsFolder">原档</label><input id="clipsFolder" type="text"></div>
+      <div class="card-title">保存路径</div>
+      <div class="grid-2">
+        <div><label for="inboxFolder">收集箱笔记</label><input id="inboxFolder" class="mono" type="text"></div>
+        <div><label for="bookmarksFile">网址收藏文件</label><input id="bookmarksFile" class="mono" type="text"></div>
+        <div><label for="attachmentsFolder">本地图片目录</label><input id="attachmentsFolder" class="mono" type="text"></div>
+        <div><label for="clipsFolder">原档备份目录</label><input id="clipsFolder" class="mono" type="text"></div>
       </div>
       <div class="toggles">
-        <label class="switch"><input type="checkbox" id="downloadImages"> 下载图片</label>
-        <label class="switch"><input type="checkbox" id="saveOriginal"> 保存原档</label>
+        <label class="switch"><input type="checkbox" id="downloadImages"> 下载图片到本地</label>
+        <label class="switch"><input type="checkbox" id="saveOriginal"> 保存 HTML / 字幕原档</label>
       </div>
     </section>
 
     <section class="card row">
-      <span>快捷键 <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></span>
-      <button id="shortcuts">修改</button>
+      <div class="row-left">
+        <span>免弹窗剪藏快捷键</span>
+        <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>
+      </div>
+      <button id="shortcuts" type="button">去修改</button>
     </section>
   </div>
   <div class="saved" id="saved">已保存</div>
