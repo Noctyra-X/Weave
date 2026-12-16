@@ -108,7 +108,6 @@ function renderClipPreview(p: PreviewResult) {
   if (p.images) parts.push(`${p.images} 图`);
   $('clip-stats').textContent = parts.join(' · ');
   $('selection-row').hidden = !p.hasSelection;
-  $('sel-badge').hidden = !p.hasSelection;
 }
 
 function showDone(title: string, pathText: string, closeDelay: number) {
