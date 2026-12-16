@@ -110,9 +110,74 @@ function renderClipPreview(p: PreviewResult) {
   $('selection-row').hidden = !p.hasSelection;
 }
 
+const DEFAULT_POPUP_HEIGHT = 560;
+const MIN_POPUP_HEIGHT = 460;
+const MAX_POPUP_HEIGHT = 600;
+
+function applyPopupHeight(h: number) {
+  const clamped = Math.max(MIN_POPUP_HEIGHT, Math.min(MAX_POPUP_HEIGHT, Math.round(h)));
+  document.documentElement.style.height = `${clamped}px`;
+  document.body.style.height = `${clamped}px`;
+  return clamped;
+}
+
+function initPopupResize() {
+  const handle = $('resize-handle');
+  const expandBtn = $('btn-expand-preview');
+  let savedHeight = DEFAULT_POPUP_HEIGHT;
+  let expanded = false;
+
+  const setExpanded = (next: boolean) => {
+    expanded = next;
+    document.documentElement.classList.toggle('is-preview-expanded', next);
+    document.body.classList.toggle('is-preview-expanded', next);
+    expandBtn.classList.toggle('active', next);
+    expandBtn.title = next ? '收起预览（恢复默认）' : '展开正文预览';
+  };
+
+  expandBtn.addEventListener('click', () => setExpanded(!expanded));
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && expanded) {
+      e.preventDefault();
+      setExpanded(false);
+    }
+  });
+
+  // 底部把手拖拽调高（Chrome 扩展弹窗最高 600px），双击恢复默认 560px
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    if (expanded) setExpanded(false);
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add('is-resizing');
+    const startY = e.clientY;
+    const startH = document.body.getBoundingClientRect().height || savedHeight;
+
+    const onMove = (ev: PointerEvent) => {
+      savedHeight = applyPopupHeight(startH + (ev.clientY - startY));
+    };
+    const onUp = () => {
+      document.body.classList.remove('is-resizing');
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  });
+
+  handle.addEventListener('dblclick', () => {
+    if (expanded) setExpanded(false);
+    savedHeight = applyPopupHeight(DEFAULT_POPUP_HEIGHT);
+  });
+}
+
 function showDone(title: string, pathText: string, closeDelay: number) {
   $('setup-wrap').hidden = true;
   $('panel-main').hidden = true;
+  $('resize-handle').hidden = true;
   $('done').hidden = false;
   $('done-title').textContent = title;
   $('done-path').textContent = pathText;
@@ -226,6 +291,7 @@ async function main() {
   $('title').addEventListener('input', () => (titleEdited = true));
   $('tab-rendered').addEventListener('click', () => showPreviewTab('rendered'));
   $('tab-source').addEventListener('click', () => showPreviewTab('source'));
+  initPopupResize();
 
   const selectionOnly = $<HTMLInputElement>('selection-only');
   selectionOnly.addEventListener('change', async () => {

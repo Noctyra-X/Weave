@@ -5,8 +5,8 @@
   <link rel="stylesheet" href="common.css">
   <style>
     html, body {
-      width: 390px;
-      height: 520px;
+      width: 420px;
+      height: 560px;
       overflow: hidden;
     }
 
@@ -14,14 +14,24 @@
       background: var(--bg);
       display: flex;
       flex-direction: column;
+      position: relative;
     }
 
-    /* 顶部极简单栏：左品牌 · 右设置 */
+    body.is-preview-expanded .thumb-wrap,
+    body.is-preview-expanded #note {
+      display: none;
+    }
+
+    body.is-preview-expanded #preview-rendered img {
+      max-height: 220px;
+    }
+
+    /* 顶部极简紧凑栏：左品牌 · 右设置 */
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 16px;
+      padding: 6px 14px;
       border-bottom: 1px solid var(--line);
       flex-shrink: 0;
     }
@@ -29,29 +39,49 @@
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      font-size: 13px;
+      gap: 6px;
+      font-size: 12.5px;
       font-weight: 600;
       letter-spacing: -0.02em;
       color: var(--fg);
     }
 
     .brand img {
-      width: 20px;
-      height: 20px;
+      width: 17px;
+      height: 17px;
       display: block;
+    }
+
+    header .icon-btn {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+    }
+
+    header .icon-btn:hover {
+      background: var(--surface);
+      color: var(--fg);
+    }
+
+    header .icon-btn svg {
+      width: 14px;
+      height: 14px;
     }
 
     .panel {
       flex: 1;
-      padding: 14px 16px 16px;
+      padding: 10px 14px 6px;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 8px;
       min-height: 0;
     }
 
-    /* ── 统一网页卡片：缩略图 + 图标 + 标题 + 网址 ── */
+    /* ── 统一网页卡片：上方完整 16:9 大封面 · 下方紧凑标题与网址 ── */
     .site-card {
       display: flex;
       flex-direction: column;
@@ -63,56 +93,24 @@
     }
 
     .thumb-wrap {
-      position: relative;
       width: 100%;
       aspect-ratio: 16 / 9;
-      max-height: 136px;
       background: var(--surface);
       border-bottom: 1px solid var(--line);
       overflow: hidden;
+      flex-shrink: 0;
     }
 
     .thumb-wrap img {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: top center;
+      object-position: center;
       display: block;
     }
 
-    .site-card-body {
-      display: flex;
-      align-items: flex-start;
-      gap: 11px;
-      padding: 11px 12px;
-    }
-
-    .site-icon-box {
-      width: 32px;
-      height: 32px;
-      border-radius: 8px;
-      background: var(--bg);
-      border: 1px solid var(--line);
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-      overflow: hidden;
-      color: var(--muted);
-    }
-
-    .site-icon-box img {
-      width: 18px;
-      height: 18px;
-      object-fit: contain;
-    }
-
-    .site-icon-box svg {
-      width: 15px;
-      height: 15px;
-    }
-
     .site-meta {
-      flex: 1;
+      padding: 8px 11px;
       min-width: 0;
       display: flex;
       flex-direction: column;
@@ -124,15 +122,44 @@
       border: none;
       border-radius: 0;
       background: transparent;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 600;
       letter-spacing: -0.015em;
-      line-height: 1.38;
+      line-height: 1.35;
       color: var(--fg);
     }
 
     #title:focus {
       box-shadow: none;
+    }
+
+    .site-url-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .site-icon-box {
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      color: var(--muted);
+    }
+
+    .site-icon-box img {
+      width: 14px;
+      height: 14px;
+      object-fit: contain;
+    }
+
+    .site-icon-box svg {
+      width: 13px;
+      height: 13px;
     }
 
     .site-url {
@@ -141,6 +168,8 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      flex: 1;
+      min-width: 0;
     }
 
     .bm-dup {
@@ -162,11 +191,11 @@
 
     /* ── 备注 / 想法输入 ── */
     #note {
-      height: 58px;
+      height: 36px;
       resize: none;
-      line-height: 1.5;
+      line-height: 1.4;
       padding: 8px 11px;
-      font-size: 12.5px;
+      font-size: 12px;
       flex-shrink: 0;
     }
 
@@ -222,6 +251,72 @@
       font-size: 11.5px;
       color: var(--fg-soft);
       flex-shrink: 0;
+    }
+
+    .preview-head-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .preview-expand-btn {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .preview-expand-btn:hover {
+      color: var(--fg);
+      border-color: var(--line-strong);
+      background: var(--surface);
+    }
+
+    .preview-expand-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .preview-expand-btn svg {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* 底部极细拖拽拉高把手（双击恢复默认高度） */
+    .resize-handle {
+      height: 10px;
+      flex-shrink: 0;
+      cursor: ns-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .resize-handle::before {
+      content: "";
+      width: 34px;
+      height: 3px;
+      border-radius: 999px;
+      background: var(--line-strong);
+      opacity: 0.65;
+      transition: width 0.14s ease, opacity 0.14s ease, background 0.14s ease;
+    }
+
+    .resize-handle:hover::before,
+    body.is-resizing .resize-handle::before {
+      width: 52px;
+      opacity: 1;
+      background: var(--muted);
     }
 
     .preview-toggle {
@@ -282,7 +377,10 @@
     #preview-rendered p { margin: 5px 0; }
     #preview-rendered img {
       max-width: 100%;
+      max-height: 110px;
+      width: auto;
       height: auto;
+      object-fit: contain;
       border-radius: 6px;
       margin: 6px 0;
       display: block;
@@ -321,12 +419,12 @@
       display: grid;
       grid-template-columns: 1fr 1.18fr;
       gap: 8px;
-      padding-top: 2px;
+      padding-top: 1px;
       flex-shrink: 0;
     }
 
     .act-btn {
-      height: 37px;
+      height: 35px;
       padding: 0 12px;
       border-radius: 9px;
       font-size: 12.5px;
@@ -431,15 +529,15 @@
       <div class="thumb-wrap" id="bm-thumb-wrap" hidden>
         <img id="bm-thumb" alt="">
       </div>
-      <div class="site-card-body">
-        <div class="site-icon-box" id="bm-icon-box">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-        </div>
-        <div class="site-meta">
-          <input id="title" type="text" placeholder="页面标题">
+      <div class="site-meta">
+        <input id="title" type="text" placeholder="页面标题">
+        <div class="site-url-row">
+          <div class="site-icon-box" id="bm-icon-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          </div>
           <div class="site-url" id="site-url"></div>
-          <div class="bm-dup" id="bm-dup" hidden>已在收藏中，保存将更新</div>
         </div>
+        <div class="bm-dup" id="bm-dup" hidden>已在收藏中，保存将更新</div>
       </div>
     </div>
 
@@ -451,9 +549,14 @@
           <span class="preview-head-title">正文预览</span>
           <span class="clip-stats" id="clip-stats">解析中…</span>
         </div>
-        <div class="preview-toggle">
-          <button id="tab-rendered" class="active" type="button">预览</button>
-          <button id="tab-source" type="button">MD</button>
+        <div class="preview-head-right">
+          <div class="preview-toggle">
+            <button id="tab-rendered" class="active" type="button">预览</button>
+            <button id="tab-source" type="button">MD</button>
+          </div>
+          <button class="preview-expand-btn" id="btn-expand-preview" type="button" title="展开/收起大图预览" aria-label="展开预览">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
         </div>
       </div>
       <div class="selection-line" id="selection-row" hidden>
@@ -478,6 +581,8 @@
 
     <div class="banner err" id="error" hidden></div>
   </main>
+
+  <div class="resize-handle" id="resize-handle" title="上下拖动调整高度，双击恢复默认"></div>
 
   <!-- 完成页 -->
   <div class="done" id="done" hidden>
