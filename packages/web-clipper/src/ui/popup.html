@@ -4,9 +4,16 @@
   <meta charset="utf-8">
   <link rel="stylesheet" href="common.css">
   <style>
+    html, body {
+      width: 390px;
+      height: 520px;
+      overflow: hidden;
+    }
+
     body {
-      width: 420px;
       background: var(--bg);
+      display: flex;
+      flex-direction: column;
     }
 
     /* 顶部极简单栏：左品牌 · 右设置 */
@@ -14,8 +21,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 12px 10px 16px;
+      padding: 10px 16px;
       border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
     }
 
     .brand {
@@ -35,10 +43,12 @@
     }
 
     .panel {
+      flex: 1;
       padding: 14px 16px 16px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
+      min-height: 0;
     }
 
     /* ── 统一网页卡片：缩略图 + 图标 + 标题 + 网址 ── */
@@ -49,13 +59,14 @@
       border-radius: 12px;
       background: var(--bg-subtle);
       overflow: hidden;
+      flex-shrink: 0;
     }
 
     .thumb-wrap {
       position: relative;
       width: 100%;
       aspect-ratio: 16 / 9;
-      max-height: 148px;
+      max-height: 136px;
       background: var(--surface);
       border-bottom: 1px solid var(--line);
       overflow: hidden;
@@ -151,59 +162,52 @@
 
     /* ── 备注 / 想法输入 ── */
     #note {
-      min-height: 46px;
-      max-height: 92px;
+      height: 58px;
       resize: none;
       line-height: 1.5;
       padding: 8px 11px;
       font-size: 12.5px;
+      flex-shrink: 0;
     }
 
-    /* ── 可折叠正文预览（默认收起，剪藏前按需展开） ── */
-    .clip-details {
+    /* ── 正文预览卡片（严格自适应 3:4 剩余高度，保证底部按钮永不贴边） ── */
+    .preview-card {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
       border: 1px solid var(--line);
-      border-radius: 10px;
+      border-radius: 12px;
       background: var(--bg-subtle);
       overflow: hidden;
     }
 
-    .clip-summary {
-      list-style: none;
+    .preview-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 8px 11px;
-      cursor: pointer;
-      user-select: none;
-      font-size: 12px;
-      color: var(--fg-soft);
-      transition: background 0.14s ease;
+      padding: 7px 10px 7px 12px;
+      border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
     }
 
-    .clip-summary::-webkit-details-marker {
-      display: none;
-    }
-
-    .clip-summary:hover {
-      background: var(--surface);
-    }
-
-    .clip-summary-left {
+    .preview-head-left {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       min-width: 0;
     }
 
-    .clip-summary-title {
+    .preview-head-title {
+      font-size: 11.5px;
       font-weight: 500;
       color: var(--fg);
       flex-shrink: 0;
     }
 
     .clip-stats {
-      font-size: 11.5px;
+      font-size: 11px;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
       overflow: hidden;
@@ -211,61 +215,26 @@
       white-space: nowrap;
     }
 
-    .clip-sel-badge {
-      padding: 1px 6px;
-      border-radius: 999px;
-      font-size: 10.5px;
-      background: var(--surface);
-      border: 1px solid var(--line-strong);
-      color: var(--fg);
-      flex-shrink: 0;
-    }
-
-    .clip-chev {
-      width: 14px;
-      height: 14px;
-      color: var(--faint);
-      flex-shrink: 0;
-      transition: transform 0.16s ease;
-    }
-
-    .clip-details[open] .clip-chev {
-      transform: rotate(180deg);
-    }
-
-    .clip-details-body {
-      border-top: 1px solid var(--line);
-      background: var(--bg);
-    }
-
     .selection-line {
-      padding: 7px 11px;
+      padding: 6px 12px;
       border-bottom: 1px solid var(--line);
-      background: var(--bg-subtle);
-      font-size: 12px;
-      color: var(--fg-soft);
-    }
-
-    .preview-shell {
-      position: relative;
       background: var(--bg);
+      font-size: 11.5px;
+      color: var(--fg-soft);
+      flex-shrink: 0;
     }
 
     .preview-toggle {
-      position: absolute;
-      top: 7px;
-      right: 8px;
-      z-index: 2;
       display: inline-flex;
       padding: 2px;
       border-radius: 7px;
       background: var(--bg);
       border: 1px solid var(--line);
-      box-shadow: var(--shadow-xs);
+      flex-shrink: 0;
     }
 
     .preview-toggle button {
-      height: 20px;
+      height: 19px;
       padding: 0 7px;
       border: none;
       border-radius: 5px;
@@ -286,10 +255,11 @@
     }
 
     .preview-body {
-      max-height: 180px;
-      min-height: 92px;
+      flex: 1;
+      min-height: 0;
       overflow: auto;
-      padding: 11px 12px;
+      padding: 10px 12px;
+      background: var(--bg);
       word-break: break-word;
     }
 
@@ -349,21 +319,23 @@
     /* ── 底部双动作按钮：左剪藏正文 · 右收藏网址（主动作） ── */
     footer {
       display: grid;
-      grid-template-columns: 1fr 1.25fr;
+      grid-template-columns: 1fr 1.18fr;
       gap: 8px;
-      margin-top: 2px;
+      padding-top: 2px;
+      flex-shrink: 0;
     }
 
     .act-btn {
-      height: 36px;
-      padding: 0 14px;
+      height: 37px;
+      padding: 0 12px;
       border-radius: 9px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
+      white-space: nowrap;
     }
 
     .act-btn svg {
@@ -388,6 +360,7 @@
     }
 
     .done {
+      flex: 1;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -472,31 +445,25 @@
 
     <textarea id="note" placeholder="一句话备注或想法（可选，Ctrl+Enter 收藏网址）"></textarea>
 
-    <details class="clip-details" id="clip-details">
-      <summary class="clip-summary">
-        <span class="clip-summary-left">
-          <span class="clip-summary-title">正文预览</span>
+    <section class="preview-card">
+      <div class="preview-head">
+        <div class="preview-head-left">
+          <span class="preview-head-title">正文预览</span>
           <span class="clip-stats" id="clip-stats">解析中…</span>
-          <span class="clip-sel-badge" id="sel-badge" hidden>已选中</span>
-        </span>
-        <svg class="clip-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-      </summary>
-      <div class="clip-details-body">
-        <div class="selection-line" id="selection-row" hidden>
-          <label class="switch">
-            <input type="checkbox" id="selection-only"> 仅剪藏页面选中内容
-          </label>
         </div>
-        <div class="preview-shell">
-          <div class="preview-toggle">
-            <button id="tab-rendered" class="active" type="button">预览</button>
-            <button id="tab-source" type="button">MD</button>
-          </div>
-          <div id="preview-rendered" class="preview-body"></div>
-          <pre id="preview-source" class="preview-body" hidden></pre>
+        <div class="preview-toggle">
+          <button id="tab-rendered" class="active" type="button">预览</button>
+          <button id="tab-source" type="button">MD</button>
         </div>
       </div>
-    </details>
+      <div class="selection-line" id="selection-row" hidden>
+        <label class="switch">
+          <input type="checkbox" id="selection-only"> 仅剪藏页面选中内容
+        </label>
+      </div>
+      <div id="preview-rendered" class="preview-body"></div>
+      <pre id="preview-source" class="preview-body" hidden></pre>
+    </section>
 
     <footer>
       <button class="act-btn secondary" id="btn-clip" type="button" disabled>
