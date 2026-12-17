@@ -170,12 +170,13 @@ await test('知乎信息流：取正在看的那一篇，用它自己的标题�
 await test('选中内容模式', () => {
   const clip = lib.extractClip(dom('<html><head><title>页面</title></head><body><p>全文</p></body></html>', 'https://e.com/'), 'https://e.com/', {
     selectionOnly: true,
-    selectionHtml: '<p>只要<strong>这一段</strong></p><img src="/a.png">',
+    selectionHtml: '<p onclick="alert(1)">只要<strong>这一段</strong></p><img src="/a.png" onerror="evil()">',
   });
   assert.equal(clip.method, 'selection');
   assert.equal(clip.selectionOnly, true);
   assert.match(clip.markdown, /只要\*\*这一段\*\*/);
   assert.equal(clip.images[0].url, 'https://e.com/a.png');
+  assert.doesNotMatch(clip.html, /\bon(?:click|error)\s*=/i, '预览 HTML 不应残留内联事件属性');
 });
 
 await test('占位符替换：成功的用本地嵌入，失败的还原链接', () => {

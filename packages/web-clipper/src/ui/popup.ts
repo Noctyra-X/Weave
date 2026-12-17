@@ -41,12 +41,26 @@ function setError(text: string) {
   el.hidden = !text;
 }
 
+/** 在送入 DOMParser 之前剥离内联事件与脚本标签，避免 MV3 CSP 在解析阶段就报 violation */
+function sanitizeHtmlBeforeParse(raw: string): string {
+  return raw
+    .replace(/<(script|style|iframe|object|embed|noscript|template)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
+    .replace(/<([a-z][a-z0-9:-]*)\b([^>]*)>/gi, (_full, tag: string, attrs: string) => {
+      const cleaned = attrs
+        .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/\s+style\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+        .replace(/\s+(?:href|src|xlink:href)\s*=\s*(?:"\s*javascript:[^"]*"|'\s*javascript:[^']*')/gi, '');
+      return `<${tag}${cleaned}>`;
+    });
+}
+
 function renderHtml(container: HTMLElement, html: string) {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll('script, style, iframe, object, embed, link, meta, form').forEach((n) => n.remove());
+  const doc = new DOMParser().parseFromString(sanitizeHtmlBeforeParse(html), 'text/html');
+  doc.querySelectorAll('script, style, iframe, object, embed, link, meta, form, template').forEach((n) => n.remove());
   for (const el of Array.from(doc.body.querySelectorAll('*'))) {
     for (const attr of Array.from(el.attributes)) {
-      if (attr.name.startsWith('on') || attr.name === 'style' || /^\s*javascript:/i.test(attr.value)) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith('on') || name === 'style' || /^\s*javascript:/i.test(attr.value)) {
         el.removeAttribute(attr.name);
       }
     }

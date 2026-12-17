@@ -184,6 +184,16 @@ export function extractClip(liveDoc: Document, url: string, opts: ExtractOptions
   contentEl.querySelectorAll('[hidden], [aria-hidden="true"]:not(img)').forEach((n) => {
     if (!n.querySelector('img')) n.remove();
   });
+  // 清理残余脚本标签与内联事件（防止 MV3 扩展弹窗解析预览时触发 CSP 报错，也让归档原档更安全）
+  contentEl.querySelectorAll('script, iframe, object, embed, template').forEach((n) => n.remove());
+  for (const el of Array.from(contentEl.querySelectorAll('*'))) {
+    for (const attr of Array.from(el.attributes)) {
+      const name = attr.name.toLowerCase();
+      if (name.startsWith('on') || /^\s*javascript:/i.test(attr.value)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  }
 
   const html = contentEl.innerHTML;
   const { markdown, images } = htmlToMarkdown(html, url);
