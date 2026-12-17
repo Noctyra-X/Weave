@@ -129,6 +129,19 @@ export class WeaveMindMapSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName('默认流程图保存目录')
+      .setDesc('新建 .flow 流程图文件的存放路径；留空时自动存到 Assets/Diagrams。')
+      .addText((text) =>
+        text
+          .setPlaceholder('Assets/Diagrams')
+          .setValue(this.plugin.settings.flowDefaultFolder || '')
+          .onChange(async (value) => {
+            this.plugin.settings.flowDefaultFolder = value.trim();
+            await this.plugin.saveSettings();
+          }),
+      );
+
+    new Setting(containerEl)
       .setName('笔记内嵌导图默认宽屏展示')
       .setDesc('关闭时严格与笔记正文同宽（默认）；开启后会在宽屏编辑器里居中拓宽。')
       .addToggle((toggle) =>

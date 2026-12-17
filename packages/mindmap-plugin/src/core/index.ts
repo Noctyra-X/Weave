@@ -6,3 +6,6 @@ export * from './layout';
 export * from './camera';
 export * from './shake';
 export * from './embed-parser';
+export * from '../flow/types';
+export * from '../flow/routing';
+export * from '../flow/model';

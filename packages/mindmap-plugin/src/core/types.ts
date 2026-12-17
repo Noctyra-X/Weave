@@ -110,6 +110,8 @@ export interface MindMapSettings {
   edgeCutBurstStyle: ShatterBurstStyle;
   /** 新建 .mindmap 文件的默认保存目录（留空自动存到 Assets/MindMaps） */
   defaultFolder: string;
+  /** 新建 .flow 流程图文件的默认保存目录（留空自动存到 Assets/Diagrams） */
+  flowDefaultFolder: string;
   /** 笔记内嵌导图是否自动宽屏展开（超出正文缩减行宽时居中拓宽） */
   embedWideMode: boolean;
   /** 笔记内嵌导图宽高比（随笔记宽度自动等比缩放） */
@@ -146,6 +148,7 @@ export const DEFAULT_MINDMAP_SETTINGS: MindMapSettings = {
   shatterBurstStyle: 'cross',
   edgeCutBurstStyle: 'cross',
   defaultFolder: '',
+  flowDefaultFolder: '',
   embedWideMode: false,
   embedAspectRatio: '16/9',
   embedHeight: 0,

@@ -346,5 +346,58 @@ await test('笔记嵌入代码块解析：文件引用与内联大纲双模式�
   assert.match(r4.inlineMarkdown, /^# 根因分析/m);
 });
 
+await test('Flowchart（.flow）：模型解析往返、正交圆角路由、磁吸对齐、自动排版与 Mermaid 导出', () => {
+  const doc = core.createDefaultFlowDocument('鉴权流程');
+  assert.equal(doc.nodes.length, 5);
+  assert.equal(doc.edges.length, 5);
+
+  const raw = core.serializeFlowDocument(doc);
+  const parsed = core.parseFlowDocument(raw);
+  assert.equal(parsed.nodes.length, 5);
+  assert.equal(parsed.edges.length, 5);
+  assert.equal(parsed.edges[2].animate, true);
+  assert.equal(parsed.edges[2].label, '通过');
+
+  // 正交路由几何、手动 bendOffset 与真实轮廓命中检测
+  const g = core.buildEdgeGeometry(parsed.nodes[0], parsed.nodes[1], parsed.edges[0], 'ortho');
+  assert.match(g.d, /^M\s/);
+  assert.ok(g.points.length >= 2);
+  assert.ok(Number.isFinite(g.labelPos.x) && Number.isFinite(g.labelPos.y));
+
+  const gBent = core.buildEdgeGeometry(parsed.nodes[4], parsed.nodes[1], { ...parsed.edges[4], bendOffset: 30 }, 'ortho');
+  assert.ok(gBent.bendHandle);
+
+  const diamond = parsed.nodes[2];
+  assert.equal(core.hitTestNode(diamond, diamond.x + diamond.w / 2, diamond.y + diamond.h / 2), true);
+  assert.equal(core.hitTestNode(diamond, diamond.x + 2, diamond.y + 2), false);
+
+  // Figma 磁吸对齐计算
+  const snap = core.computeSnapGuides({ x: 243, y: 200, w: 140, h: 46 }, [parsed.nodes[0]], 7);
+  assert.equal(snap.dx, -3);
+  assert.ok(snap.guides.some((gd) => gd.axis === 'x'));
+
+  // 一键自动分层排版
+  const laidOut = core.autoLayoutFlow(parsed);
+  assert.equal(laidOut.nodes.length, 5);
+  assert.ok(laidOut.nodes[1].y > laidOut.nodes[0].y);
+
+  // Mermaid 导出与全部 23 种图形解析往返
+  const allShapes = core.FLOW_SHAPE_CATEGORIES.flatMap((c) => c.shapes);
+  assert.equal(allShapes.length, 23);
+  for (const sh of allShapes) {
+    parsed.nodes.push(core.createFlowNode(sh, 600, 100, `测试_${sh}`));
+  }
+  const reparsed = core.parseFlowDocument(core.serializeFlowDocument(parsed));
+  assert.equal(reparsed.nodes.length, parsed.nodes.length);
+  const mmd = core.flowToMermaid(reparsed);
+  assert.match(mmd, /```mermaid\nflowchart TD/);
+  assert.match(mmd, /\|"通过"\|/);
+  assert.match(mmd, /@\{ animate: true \}/);
+  assert.match(mmd, /\[\/"测试_parallelogram"\/\]/);
+  assert.match(mmd, /\[\("测试_cylinder"\)\]/);
+  assert.match(mmd, /\[\["测试_subprocess"\]\]/);
+  assert.match(mmd, /\{\{"测试_hexagon"\}\}/);
+});
+
 console.log(`\n${passed} 通过，${failed} 失败`);
 if (failed > 0) process.exit(1);

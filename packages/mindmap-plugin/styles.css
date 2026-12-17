@@ -1,3 +1,10 @@
+/* 思维导图 / 流程图画布激活时隐藏无关的文本统计状态栏项（避免把底层 JSON 当字数统计） */
+body.weave-diagram-active .status-bar .plugin-word-count,
+body.weave-diagram-active .status-bar .plugin-backlink,
+body.weave-diagram-active .status-bar .plugin-properties {
+  display: none !important;
+}
+
 .wmm-root {
   padding: 0 !important;
   overflow: hidden !important;
@@ -58,6 +65,7 @@
 
 .wmm-top-bar button.wmm-icon-btn,
 .wmm-rail button.wmm-icon-btn,
+.wf-left-rail button.wmm-icon-btn,
 .wmm-drawer-header button.wmm-icon-btn {
   appearance: none;
   border: none;
@@ -78,6 +86,7 @@
 
 .wmm-top-bar button.wmm-icon-btn svg,
 .wmm-rail button.wmm-icon-btn svg,
+.wf-left-rail button.wmm-icon-btn svg,
 .wmm-drawer-header button.wmm-icon-btn svg {
   width: 15px;
   height: 15px;
@@ -85,6 +94,7 @@
 
 .wmm-top-bar button.wmm-icon-btn:hover:not(:disabled),
 .wmm-rail button.wmm-icon-btn:hover:not(:disabled),
+.wf-left-rail button.wmm-icon-btn:hover:not(:disabled),
 .wmm-drawer-header button.wmm-icon-btn:hover:not(:disabled) {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
@@ -95,9 +105,231 @@
   cursor: default;
 }
 
-.wmm-rail button.wmm-icon-btn.is-active {
+.wmm-top-bar button.wmm-icon-btn.is-active,
+.wmm-rail button.wmm-icon-btn.is-active,
+.wf-left-rail button.wmm-icon-btn.is-active {
   background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
   color: var(--interactive-accent);
+}
+
+/* 流程图左侧悬浮竖排快捷图形栏（与右侧 .wmm-rail 对称同款毛玻璃胶囊） */
+.wf-left-rail {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--background-primary) 90%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.08);
+  transition: left 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.wf-left-rail.is-shifted {
+  left: 274px;
+}
+
+.theme-dark .wf-left-rail {
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.38);
+}
+
+.wf-rail-sep {
+  width: 16px;
+  height: 1px;
+  background: var(--background-modifier-border);
+  margin: 3px 0;
+  flex-shrink: 0;
+}
+
+/* 左侧可折叠分类图形库抽屉（与右侧 .wmm-drawer 完全对称） */
+.wf-shape-drawer {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  bottom: 38px;
+  width: 252px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--background-primary) 95%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.12);
+  transform: translateX(calc(-100% - 24px));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease;
+}
+
+.wf-shape-drawer.is-open {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.theme-dark .wf-shape-drawer {
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.48);
+}
+
+.wf-shape-search-wrap {
+  padding: 8px 12px 4px;
+  flex-shrink: 0;
+}
+
+.wf-shape-search {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  background: var(--background-secondary) !important;
+  border: 1px solid var(--background-modifier-border) !important;
+}
+
+.wf-shape-drawer-body {
+  padding-top: 8px !important;
+  gap: 14px !important;
+}
+
+.wf-lib-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wf-lib-cat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+
+.wf-lib-cat-count {
+  font-size: 10.5px;
+  font-weight: 500;
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}
+
+.wf-lib-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wf-lib-grid button.wf-shape-tile {
+  appearance: none;
+  height: auto !important;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 4px 7px;
+  border-radius: 9px;
+  border: 1px solid var(--background-modifier-border);
+  background: color-mix(in srgb, var(--background-secondary) 55%, transparent);
+  color: var(--text-muted);
+  cursor: grab;
+  box-shadow: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+}
+
+.wf-lib-grid button.wf-shape-tile:hover {
+  background: var(--background-modifier-hover);
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+  color: var(--text-normal);
+  transform: translateY(-1px);
+}
+
+.wf-lib-grid button.wf-shape-tile.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+.wf-shape-tile-ico {
+  width: 28px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wf-mini-svg {
+  width: 26px;
+  height: 20px;
+}
+
+.wf-shape-tile-label {
+  font-size: 10.5px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.wf-lib-empty {
+  padding: 24px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 右侧元素样式抽屉内的图形切换网格 */
+.wf-inspector-shape-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.wf-inspector-shape-grid button.wf-inspector-shape-btn {
+  appearance: none;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--background-secondary) 65%, transparent);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.wf-inspector-shape-grid button.wf-inspector-shape-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.wf-inspector-shape-grid button.wf-inspector-shape-btn.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 15%, transparent);
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+}
+
+.wf-inspector-shape-grid button.wf-inspector-shape-btn svg {
+  width: 22px;
+  height: 17px;
 }
 
 /* 右侧悬浮竖排导航条 */
@@ -1184,3 +1416,293 @@
   width: 15px;
   height: 15px;
 }
+
+/* ══════════════════════════════════════════════════
+   Weave Flowchart — 纯 Canvas 2D 矢量流程图（同源 MindMap）
+   ══════════════════════════════════════════════════ */
+.wf-view-stage-wrap {
+  position: relative;
+}
+
+.wf-canvas-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.wf-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  outline: none;
+  background-color: var(--background-primary);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.wf-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wf-editor-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+}
+
+.wf-floating-editor-wrap {
+  position: absolute;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.wf-floating-editor-wrap.is-group {
+  justify-content: flex-start;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--background-primary) 92%, transparent);
+  box-shadow: 0 0 0 1.5px #2563eb;
+}
+
+.wf-floating-editor {
+  width: 100%;
+  min-height: 0 !important;
+  pointer-events: auto;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  resize: none;
+  text-align: center;
+  font-family: inherit;
+  font-weight: 500;
+  line-height: 1.42;
+  overflow: hidden;
+}
+
+.wf-floating-editor.is-group {
+  text-align: left;
+  font-weight: 600;
+  padding: 0 8px !important;
+}
+
+.wf-floating-edge-input {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(-50%, -50%);
+  width: 112px;
+  height: 24px;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid #2563eb !important;
+  background: var(--background-primary) !important;
+  color: var(--text-normal) !important;
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.2) !important;
+  text-align: center;
+  font-size: 12px;
+  outline: none !important;
+}
+
+/* ── 笔记内嵌 ```weave-flow 卡片 ── */
+.wf-embed-card {
+  position: relative;
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+}
+
+.wf-embed-stage {
+  width: 100%;
+  height: 100%;
+}
+
+.wf-embed-ops {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--background-primary) 88%, transparent);
+  border: 1px solid var(--background-modifier-border);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.wf-embed-card:hover .wf-embed-ops {
+  opacity: 1;
+}
+
+.wf-embed-ops button.wf-embed-op-btn {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.wf-embed-ops button.wf-embed-op-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.wf-embed-ops button.wf-embed-op-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.wf-embed-starter {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--text-faint) 40%, transparent) 1.15px, transparent 1.15px);
+  background-size: 20px 20px;
+}
+
+.wf-embed-starter-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.wf-embed-starter-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wf-embed-starter-ico svg {
+  width: 16px;
+  height: 16px;
+}
+
+.wf-embed-starter-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wf-embed-starter button.wf-embed-starter-btn {
+  appearance: none;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 8px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.wf-embed-starter button.wf-embed-starter-btn:hover {
+  background: var(--background-modifier-hover);
+}
+
+.wf-embed-starter button.wf-embed-starter-btn.is-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.wf-embed-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.wf-embed-resizer {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  z-index: 15;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.wf-embed-resizer::after {
+  content: "";
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  border-radius: 0 0 2px 0;
+}
+
+.wf-embed-card:hover .wf-embed-resizer,
+.wf-embed-card.is-resizing .wf-embed-resizer {
+  opacity: 0.85;
+}
+
+.wf-embed-size-badge {
+  position: absolute;
+  right: 24px;
+  bottom: 8px;
+  z-index: 16;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(9, 9, 11, 0.78);
+  color: #ffffff;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.wf-embed-card.is-resizing .wf-embed-size-badge {
+  opacity: 1;
+}
+

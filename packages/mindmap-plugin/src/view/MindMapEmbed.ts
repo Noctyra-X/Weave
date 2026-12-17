@@ -204,8 +204,15 @@ export class MindMapEmbedChild extends MarkdownRenderChild {
     this.bindCornerResizer(resizer);
 
     this.bindInteraction(canvas);
+    let stageResizeQueued = false;
     this.resizeObserver = new ResizeObserver(() => {
-      this.resizeCanvas(false);
+      if (stageResizeQueued || this.disposed) return;
+      stageResizeQueued = true;
+      window.requestAnimationFrame(() => {
+        stageResizeQueued = false;
+        if (this.disposed) return;
+        this.resizeCanvas(false);
+      });
     });
     this.resizeObserver.observe(stage);
 
@@ -284,10 +291,16 @@ export class MindMapEmbedChild extends MarkdownRenderChild {
     if (!this.cardEl || this.scrollerResizeObserver) return;
     const scroller = this.cardEl.closest('.cm-scroller, .markdown-preview-view') as HTMLElement | null;
     if (!scroller) return;
+    let scrollerResizeQueued = false;
     this.scrollerResizeObserver = new ResizeObserver(() => {
-      if (this.disposed) return;
-      this.applyCardWidth();
-      this.resizeCanvas(false);
+      if (scrollerResizeQueued || this.disposed) return;
+      scrollerResizeQueued = true;
+      window.requestAnimationFrame(() => {
+        scrollerResizeQueued = false;
+        if (this.disposed) return;
+        this.applyCardWidth();
+        this.resizeCanvas(false);
+      });
     });
     this.scrollerResizeObserver.observe(scroller);
   }

@@ -2,6 +2,8 @@ import { EditorView } from '@codemirror/view';
 import { Notice, Plugin, TFile, TFolder } from 'obsidian';
 import { createDefaultDocument, serializeDocument } from './core/model';
 import { DEFAULT_MINDMAP_SETTINGS, MindMapSettings } from './core/types';
+import { FlowEmbedChild, createDefaultFlowDocument, serializeFlowDocument } from './flow/FlowEmbed';
+import { FlowView, VIEW_TYPE_WEAVE_FLOW } from './flow/FlowView';
 import { WeaveMindMapSettingTab } from './settings';
 import { MindMapEmbedChild } from './view/MindMapEmbed';
 import { MindMapView, VIEW_TYPE_WEAVE_MINDMAP } from './view/MindMapView';
@@ -9,6 +11,7 @@ import { MindMapView, VIEW_TYPE_WEAVE_MINDMAP } from './view/MindMapView';
 export default class WeaveMindMapPlugin extends Plugin {
   settings: MindMapSettings = { ...DEFAULT_MINDMAP_SETTINGS };
   private activeEmbeds = new Set<MindMapEmbedChild>();
+  private activeFlowEmbeds = new Set<FlowEmbedChild>();
   private mindmapAliasRegistered = false;
 
   async onload(): Promise<void> {
@@ -17,9 +20,15 @@ export default class WeaveMindMapPlugin extends Plugin {
     this.registerView(VIEW_TYPE_WEAVE_MINDMAP, (leaf) => new MindMapView(leaf, this));
     this.registerExtensions(['mindmap'], VIEW_TYPE_WEAVE_MINDMAP);
 
+    this.registerView(VIEW_TYPE_WEAVE_FLOW, (leaf) => new FlowView(leaf, this));
+    this.registerExtensions(['flow'], VIEW_TYPE_WEAVE_FLOW);
+
     // 笔记内嵌思维导图代码块：专属标识 ```weave-mindmap 与超短别名 ```wmm（零冲突）
     this.registerEmbedBlockLanguage('weave-mindmap');
     this.registerEmbedBlockLanguage('wmm');
+    // 笔记内嵌流程图代码块：```weave-flow 与超短别名 ```wf
+    this.registerFlowEmbedBlockLanguage('weave-flow');
+    this.registerFlowEmbedBlockLanguage('wf');
     // 通用 ```mindmap 简写按设置开关按需注册，方便与其他导图插件和平共存
     if (this.settings.enableMindmapAlias) {
       this.registerEmbedBlockLanguage('mindmap');
@@ -64,11 +73,40 @@ export default class WeaveMindMapPlugin extends Plugin {
       void this.createNewMindMapFile();
     });
 
+    this.addRibbonIcon('workflow', '新建流程图', () => {
+      void this.createNewFlowFile();
+    });
+
     this.addCommand({
       id: 'create-mindmap',
       name: '新建思维导图',
       callback: () => {
         void this.createNewMindMapFile();
+      },
+    });
+
+    this.addCommand({
+      id: 'create-flow',
+      name: '新建流程图（Figma 风格画布）',
+      callback: () => {
+        void this.createNewFlowFile();
+      },
+    });
+
+    this.addCommand({
+      id: 'export-flow-mermaid',
+      name: '导出当前流程图为 Mermaid 代码块',
+      checkCallback: (checking) => {
+        const view = this.app.workspace.getActiveViewOfType(FlowView);
+        if (!view) return false;
+        if (!checking) {
+          const mmd = view.exportCurrentMermaid();
+          void navigator.clipboard
+            .writeText(mmd)
+            .then(() => new Notice('已复制当前流程图为 Mermaid 代码块'))
+            .catch(() => new Notice('剪贴板写入失败'));
+        }
+        return true;
       },
     });
 
@@ -127,7 +165,7 @@ export default class WeaveMindMapPlugin extends Plugin {
       },
     });
 
-    // 右键文件列表菜单：文件夹新建导图 / .mindmap 文件复制嵌入代码块
+    // 右键文件列表菜单：文件夹新建导图/流程图 / 文件复制嵌入代码块
     this.registerEvent(
       this.app.workspace.on('file-menu', (menu, file) => {
         if (file instanceof TFolder) {
@@ -139,6 +177,14 @@ export default class WeaveMindMapPlugin extends Plugin {
                 void this.createNewMindMapFile(file.path);
               }),
           );
+          menu.addItem((item) =>
+            item
+              .setTitle('新建流程图')
+              .setIcon('workflow')
+              .onClick(() => {
+                void this.createNewFlowFile(file.path);
+              }),
+          );
         } else if (file instanceof TFile && file.extension.toLowerCase() === 'mindmap') {
           menu.addItem((item) =>
             item
@@ -148,11 +194,50 @@ export default class WeaveMindMapPlugin extends Plugin {
                 void this.copyEmbedBlockForFile(file);
               }),
           );
+        } else if (file instanceof TFile && file.extension.toLowerCase() === 'flow') {
+          menu.addItem((item) =>
+            item
+              .setTitle('复制流程图嵌入代码块')
+              .setIcon('code-2')
+              .onClick(() => {
+                void this.copyFlowEmbedBlockForFile(file);
+              }),
+          );
         }
       }),
     );
 
     this.addSettingTab(new WeaveMindMapSettingTab(this.app, this));
+
+    // 在思维导图 / 流程图画布激活时隐藏无意义的文本字数、反向链接与属性计数（与 Obsidian 原生 Canvas 一致）
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', () => {
+        this.syncDiagramBodyClass();
+      }),
+    );
+    this.registerEvent(
+      this.app.workspace.on('layout-change', () => {
+        this.syncDiagramBodyClass();
+      }),
+    );
+    this.app.workspace.onLayoutReady(() => {
+      this.syncDiagramBodyClass();
+    });
+  }
+
+  onunload(): void {
+    this.app.workspace.containerEl?.ownerDocument?.body?.removeClass('weave-diagram-active');
+  }
+
+  private syncDiagramBodyClass(): void {
+    const body = this.app.workspace.containerEl?.ownerDocument?.body;
+    if (!body) return;
+    const viewType = this.app.workspace.getActiveViewOfType(MindMapView)
+      ? VIEW_TYPE_WEAVE_MINDMAP
+      : this.app.workspace.getActiveViewOfType(FlowView)
+        ? VIEW_TYPE_WEAVE_FLOW
+        : '';
+    body.toggleClass('weave-diagram-active', Boolean(viewType));
   }
 
   async loadSettings(): Promise<void> {
@@ -168,6 +253,31 @@ export default class WeaveMindMapPlugin extends Plugin {
       const child = new MindMapEmbedChild(el, this.app, this, source, ctx);
       ctx.addChild(child);
     });
+  }
+
+  registerFlowEmbedBlockLanguage(lang: string): void {
+    this.registerMarkdownCodeBlockProcessor(lang, (source, el, ctx) => {
+      const child = new FlowEmbedChild(el, this.app, this, source, ctx);
+      ctx.addChild(child);
+    });
+  }
+
+  registerFlowEmbed(child: FlowEmbedChild): void {
+    this.activeFlowEmbeds.add(child);
+  }
+
+  unregisterFlowEmbed(child: FlowEmbedChild): void {
+    this.activeFlowEmbeds.delete(child);
+  }
+
+  async copyFlowEmbedBlockForFile(file: TFile): Promise<void> {
+    const block = `\`\`\`weave-flow\n[[${file.basename}.flow]]\n\`\`\``;
+    try {
+      await navigator.clipboard.writeText(block);
+      new Notice('已复制流程图嵌入代码块，可直接粘贴到笔记');
+    } catch {
+      new Notice('剪贴板写入失败');
+    }
   }
 
   ensureMindmapAliasIfEnabled(): boolean {
@@ -204,7 +314,15 @@ export default class WeaveMindMapPlugin extends Plugin {
         leaf.view.applySettings(this.settings);
       }
     });
+    this.app.workspace.getLeavesOfType(VIEW_TYPE_WEAVE_FLOW).forEach((leaf) => {
+      if (leaf.view instanceof FlowView) {
+        leaf.view.applySettings();
+      }
+    });
     this.activeEmbeds.forEach((embed) => {
+      embed.refreshForSettings();
+    });
+    this.activeFlowEmbeds.forEach((embed) => {
       embed.refreshForSettings();
     });
   }
@@ -258,6 +376,41 @@ export default class WeaveMindMapPlugin extends Plugin {
     const created = await this.app.vault.create(candidate, serializeDocument(doc));
     const leaf = this.app.workspace.getLeaf(false);
     await leaf.openFile(created);
+    return created;
+  }
+
+  resolveDefaultFlowFolder(explicitFolder?: string): string {
+    if (explicitFolder && explicitFolder.trim() && explicitFolder !== '/') {
+      return explicitFolder.trim().replace(/^\/+|\/+$/g, '');
+    }
+    const configured = (this.settings.flowDefaultFolder || '').trim().replace(/^\/+|\/+$/g, '');
+    if (configured) return configured;
+    const hasWeaveAssets = this.app.vault.getAbstractFileByPath('Assets');
+    if (hasWeaveAssets instanceof TFolder) return 'Assets/Diagrams';
+    return 'Diagrams';
+  }
+
+  async createNewFlowFile(folderPath?: string, customName?: string, openFile = true): Promise<TFile> {
+    const dir = this.resolveDefaultFlowFolder(folderPath);
+    await this.ensureFolderExists(dir);
+
+    const rawBase = (customName || '未命名流程图').replace(/\.flow$/i, '').replace(/[\\/:*?"<>|]/g, '').trim();
+    const baseName = rawBase || '未命名流程图';
+    const prefix = dir ? `${dir}/` : '';
+    let candidate = `${prefix}${baseName}.flow`;
+    let idx = 1;
+    while (this.app.vault.getAbstractFileByPath(candidate)) {
+      idx += 1;
+      candidate = `${prefix}${baseName} ${idx}.flow`;
+    }
+
+    const title = idx === 1 ? baseName : `${baseName} ${idx}`;
+    const doc = createDefaultFlowDocument(title);
+    const created = await this.app.vault.create(candidate, serializeFlowDocument(doc));
+    if (openFile) {
+      const leaf = this.app.workspace.getLeaf(false);
+      await leaf.openFile(created);
+    }
     return created;
   }
 }

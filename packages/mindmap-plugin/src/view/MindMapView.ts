@@ -188,9 +188,15 @@ export class MindMapView extends TextFileView {
     this.bindMediaEvents(this.stageEl);
     this.syncToolbarState();
 
-    // 监听面板尺寸变化
+    // 监听面板尺寸变化（rAF 合帧，避免触发 Chromium ResizeObserver loop 告警）
+    let resizeQueued = false;
     this.resizeObserver = new ResizeObserver(() => {
-      this.controller?.resize();
+      if (resizeQueued) return;
+      resizeQueued = true;
+      window.requestAnimationFrame(() => {
+        resizeQueued = false;
+        this.controller?.resize();
+      });
     });
     this.resizeObserver.observe(this.stageEl);
 
