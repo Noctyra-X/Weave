@@ -141,6 +141,7 @@ export class WeaveSettingTab extends PluginSettingTab {
     const widgetDefs: Array<{ key: keyof HomeWidgetsConfig; name: string }> = [
       { key: 'clockCalendar', name: '时钟与日历' },
       { key: 'heatmap', name: '活跃热力图' },
+      { key: 'countdowns', name: '到期倒计时' },
       { key: 'tasks', name: '待办清单' },
       { key: 'plans', name: '长期规划' },
       { key: 'memo', name: '随手便签' },
@@ -344,6 +345,7 @@ export class WeaveSettingTab extends PluginSettingTab {
       { name: '待办文件', key: 'tasks_file', placeholder: 'Assets/Plans/Tasks.md' },
       { name: '随手便签', key: 'memo_file', placeholder: 'Assets/Plans/Memo.md' },
       { name: '网址收藏', key: 'bookmarks_file', placeholder: 'Assets/Plans/Bookmarks.md' },
+      { name: '到期倒计时', key: 'countdowns_file', placeholder: 'Assets/Plans/Countdowns.md' },
       { name: '附件根目录', key: 'attachments_folder', placeholder: 'Assets/Attachments' },
       { name: '原档 Clips', key: 'clips_folder', placeholder: 'Assets/Clips' },
       { name: 'PDF 目录', key: 'pdf_folder', placeholder: 'Assets/Attachments/PDF' },

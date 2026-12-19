@@ -9,6 +9,7 @@ import {
   buildEmptyTasksMarkdown,
   classifyNote,
   computeTransition,
+  isValidCountdownDate,
   localDate,
   mergeConfigFromFrontmatter,
   moveMilestoneBlockInMarkdown,
@@ -17,8 +18,10 @@ import {
   normalizeFolder,
   parseSharedConfig,
   removeBookmarkFromMarkdown,
+  removeCountdownFromMarkdown,
   removeTaskLineFromMarkdown,
   renameTaskLineInMarkdown,
+  renewCountdownInMarkdown,
   renderNoteTemplate,
   renderPlanTemplate,
   renderStudyNoteTemplate,
@@ -26,14 +29,19 @@ import {
   resolveTargetPath,
   sanitizeTitle,
   serializeBookmarksMarkdown,
+  serializeCountdownsMarkdown,
   serializeMemoItems,
   serializeMemoMarkdown,
   type BookmarkInput,
+  type CountdownCycle,
+  type CountdownInput,
+  type CountdownItem,
   type MemoItem,
   toggleMilestoneFocusInMarkdown,
   toggleMilestoneInMarkdown,
   toggleTaskInMarkdown,
   upsertBookmarkInMarkdown,
+  upsertCountdownInMarkdown,
   type CategoryRule,
   type NoteContext,
   type PlanHorizon,
@@ -44,6 +52,7 @@ import {
 } from './core';
 import { removeBanner, renderBanner } from './banner';
 import { WeaveHomeView, VIEW_TYPE_WEAVE_HOME } from './home-view';
+import { CountdownEditModal } from './countdown-modal';
 import { NewNoteModal } from './new-note-modal';
 import { NewPlanModal, type NewPlanInput } from './new-plan-modal';
 import { WeaveSettingTab } from './settings';
@@ -336,6 +345,20 @@ export default class WeavePlugin extends Plugin {
       name: '打开网址收藏（Bookmarks.md）',
       callback: () => {
         void this.openBookmarksFile();
+      },
+    });
+
+    this.addCommand({
+      id: 'new-countdown',
+      name: '新建到期倒计时',
+      callback: () => this.openCountdownModal(),
+    });
+
+    this.addCommand({
+      id: 'open-countdowns',
+      name: '打开到期倒计时（Countdowns.md）',
+      callback: () => {
+        void this.openCountdownsFile();
       },
     });
 
@@ -766,6 +789,94 @@ export default class WeavePlugin extends Plugin {
     this.markSelfWrite(file.path);
     await this.app.vault.process(file, (content) => removeBookmarkFromMarkdown(content, url, localDate()));
     this.markSelfWrite(file.path);
+    await this.refreshHomeViewsNow();
+  }
+
+  async ensureCountdownsFile(): Promise<TFile> {
+    const cdPath =
+      this.settings.countdownsFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Countdowns.md';
+    const existing = this.app.vault.getAbstractFileByPath(cdPath);
+    if (existing instanceof TFile) return existing;
+
+    const slash = cdPath.lastIndexOf('/');
+    if (slash > 0) await this.ensureFolderExists(cdPath.slice(0, slash));
+    this.markSelfWrite(cdPath);
+    const created = await this.app.vault.create(cdPath, serializeCountdownsMarkdown([], localDate()));
+    this.markSelfWrite(created.path);
+    return created;
+  }
+
+  async openCountdownsFile(): Promise<void> {
+    const file = await this.ensureCountdownsFile();
+    const leaf = this.app.workspace.getLeaf('tab');
+    await leaf.openFile(file);
+  }
+
+  openCountdownModal(initial?: CountdownItem | null): void {
+    new CountdownEditModal(this.app, {
+      initial: initial ?? null,
+      onSubmit: (input) => this.saveCountdown(input),
+      onDelete: initial ? (id) => this.removeCountdown(id) : undefined,
+    }).open();
+  }
+
+  async saveCountdown(input: CountdownInput): Promise<boolean> {
+    const cleanTitle = String(input.title || '').trim();
+    const cleanDate = String(input.date || '').trim();
+    if (!cleanTitle) {
+      new Notice('请输入提醒名称');
+      return false;
+    }
+    if (!isValidCountdownDate(cleanDate)) {
+      new Notice('请选择有效的到期日期（YYYY-MM-DD）');
+      return false;
+    }
+    const file = await this.ensureCountdownsFile();
+    let isUpdated = false;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => {
+      const res = upsertCountdownInMarkdown(content, { ...input, title: cleanTitle, date: cleanDate }, localDate());
+      isUpdated = res.updated;
+      return res.markdown;
+    });
+    this.markSelfWrite(file.path);
+    new Notice(isUpdated ? `已更新倒计时：${cleanTitle}` : `已添加倒计时：${cleanTitle}`);
+    await this.refreshHomeViewsNow();
+    return true;
+  }
+
+  async removeCountdown(id: string): Promise<void> {
+    const cdPath =
+      this.settings.countdownsFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Countdowns.md';
+    const file = this.app.vault.getAbstractFileByPath(cdPath);
+    if (!(file instanceof TFile)) return;
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => removeCountdownFromMarkdown(content, id, localDate()));
+    this.markSelfWrite(file.path);
+    new Notice('已删除倒计时');
+    await this.refreshHomeViewsNow();
+  }
+
+  async renewCountdown(id: string, cycleOverride?: CountdownCycle): Promise<void> {
+    const cdPath =
+      this.settings.countdownsFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Countdowns.md';
+    const file = this.app.vault.getAbstractFileByPath(cdPath);
+    if (!(file instanceof TFile)) return;
+    let nextDate = '';
+    let itemTitle = '';
+    this.markSelfWrite(file.path);
+    await this.app.vault.process(file, (content) => {
+      const res = renewCountdownInMarkdown(content, id, cycleOverride, localDate());
+      if (res.item) {
+        nextDate = res.item.date;
+        itemTitle = res.item.title;
+      }
+      return res.markdown;
+    });
+    this.markSelfWrite(file.path);
+    if (nextDate) {
+      new Notice(`已续期「${itemTitle}」至 ${nextDate}`);
+    }
     await this.refreshHomeViewsNow();
   }
 

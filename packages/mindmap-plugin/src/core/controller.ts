@@ -124,6 +124,8 @@ export class MindMapController {
   private pointerMoved = false;
   private pointerWasInside = true;
   private spaceHeld = false;
+  private prevLeftDown: { x: number; y: number; time: number; moved: boolean } | null = null;
+  private lastLeftDown: { x: number; y: number; time: number; moved: boolean } | null = null;
 
   // 左键节点拖拽状态
   private dragNodeId: string | null = null;
@@ -959,6 +961,8 @@ export class MindMapController {
 
     // 左键
     if (e.button === 0) {
+      this.prevLeftDown = this.lastLeftDown;
+      this.lastLeftDown = { x: e.clientX, y: e.clientY, time: performance.now(), moved: false };
       // 1. 优先命中折叠徽章
       const foldNodeId = this.hitTestFoldButton(world);
       if (foldNodeId) {
@@ -1033,6 +1037,17 @@ export class MindMapController {
   private onDblClick = (e: MouseEvent): void => {
     if (this.editingId) return;
     e.preventDefault();
+    // 严格校验两次左键点击位置间距 ≤ 12px、时间 ≤ 450ms 且未发生拖拽，杜绝「点一下移开再点」误判双击
+    if (
+      !this.prevLeftDown ||
+      !this.lastLeftDown ||
+      this.prevLeftDown.moved ||
+      this.lastLeftDown.moved ||
+      this.lastLeftDown.time - this.prevLeftDown.time > 450 ||
+      Math.hypot(this.lastLeftDown.x - this.prevLeftDown.x, this.lastLeftDown.y - this.prevLeftDown.y) > 12
+    ) {
+      return;
+    }
     const screen = this.clientToScreen(e.clientX, e.clientY);
     const world = this.camera.screenToWorld(screen);
 
@@ -1062,6 +1077,7 @@ export class MindMapController {
     const deltaScreen = screen.sub(this.pointerLastScreen);
     if (screen.dist(this.pointerDownScreen) > 5) {
       this.pointerMoved = true;
+      if (this.lastLeftDown) this.lastLeftDown.moved = true;
     }
 
     // 越界强停受击特效（移植自 Project-Graph mouseMoveOutWindowForcedShutdown）：

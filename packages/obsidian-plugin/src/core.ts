@@ -5,6 +5,7 @@ export type WeaveAction = 'start-learning' | 'move-to-workbench' | 'mark-ready' 
 export interface HomeWidgetsConfig {
   clockCalendar: boolean;
   heatmap: boolean;
+  countdowns: boolean;
   tasks: boolean;
   plans: boolean;
   memo: boolean;
@@ -19,6 +20,7 @@ export interface HomeWidgetsConfig {
 export const DEFAULT_HOME_WIDGETS: HomeWidgetsConfig = {
   clockCalendar: true,
   heatmap: true,
+  countdowns: true,
   tasks: true,
   plans: true,
   memo: true,
@@ -39,6 +41,7 @@ export interface WeaveSettings {
   tasksFile: string;
   memoFile: string;
   bookmarksFile: string;
+  countdownsFile: string;
   homePath: string;
   noteTemplatePath: string;
   planTemplatePath: string;
@@ -57,6 +60,7 @@ export const DEFAULT_SETTINGS: WeaveSettings = {
   tasksFile: 'Assets/Plans/Tasks.md',
   memoFile: 'Assets/Plans/Memo.md',
   bookmarksFile: 'Assets/Plans/Bookmarks.md',
+  countdownsFile: 'Assets/Plans/Countdowns.md',
   homePath: 'Home/Home.md',
   noteTemplatePath: 'Assets/System/Templates/Note.md',
   planTemplatePath: 'Assets/System/Templates/Plan.md',
@@ -462,6 +466,7 @@ export interface SharedConfig {
   tasks_file: string;
   memo_file: string;
   bookmarks_file: string;
+  countdowns_file: string;
   attachments_folder: string;
   clips_folder: string;
   pdf_folder: string;
@@ -501,6 +506,7 @@ export const DEFAULT_SHARED_CONFIG: SharedConfig = {
   tasks_file: 'Assets/Plans/Tasks.md',
   memo_file: 'Assets/Plans/Memo.md',
   bookmarks_file: 'Assets/Plans/Bookmarks.md',
+  countdowns_file: 'Assets/Plans/Countdowns.md',
   attachments_folder: 'Assets/Attachments',
   clips_folder: 'Assets/Clips',
   pdf_folder: 'Assets/Attachments/PDF',
@@ -635,6 +641,7 @@ export function parseSharedConfig(fm: FrontmatterLike | null | undefined, mdBody
     cfg.tasks_file = s(fm.tasks_file) || cfg.tasks_file;
     cfg.memo_file = s(fm.memo_file) || cfg.memo_file;
     cfg.bookmarks_file = s(fm.bookmarks_file) || cfg.bookmarks_file;
+    cfg.countdowns_file = s(fm.countdowns_file) || cfg.countdowns_file;
     cfg.attachments_folder = dir(fm.attachments_folder, cfg.attachments_folder);
     cfg.clips_folder = dir(fm.clips_folder, cfg.clips_folder);
     cfg.pdf_folder = dir(fm.pdf_folder, cfg.pdf_folder);
@@ -699,6 +706,8 @@ export function mergeConfigFromFrontmatter(
   if (memo) next.memoFile = memo;
   const bookmarks = strField(fm.bookmarks_file);
   if (bookmarks) next.bookmarksFile = bookmarks;
+  const countdowns = strField(fm.countdowns_file);
+  if (countdowns) next.countdownsFile = countdowns;
   const home = strField(fm.home_path);
   if (home) next.homePath = home;
 
@@ -2344,4 +2353,342 @@ export function collectBookmarkCategories(items: BookmarkItem[]): string[] {
     }
   }
   return out;
+}
+
+// ══════════════════════════════════════════════════
+// 到期倒计时（Assets/Plans/Countdowns.md 纯 Markdown 驱动）
+// ══════════════════════════════════════════════════
+
+export type CountdownCycle = 'none' | 'monthly' | 'quarterly' | 'yearly';
+export type CountdownUrgency = 'expired' | 'today' | 'urgent' | 'soon' | 'normal';
+
+export interface CountdownItem {
+  id: string;
+  title: string;
+  /** 到期日期 YYYY-MM-DD */
+  date: string;
+  category: string;
+  cycle: CountdownCycle;
+  /** 提前提醒天数（剩余天数 <= warnDays 标红提醒） */
+  warnDays: number;
+  note: string;
+}
+
+export interface CountdownInput {
+  id?: string;
+  title: string;
+  date: string;
+  category?: string;
+  cycle?: CountdownCycle;
+  warnDays?: number;
+  note?: string;
+}
+
+export interface CountdownStatus {
+  daysLeft: number;
+  urgency: CountdownUrgency;
+  badgeText: string;
+  isAlert: boolean;
+}
+
+export const DEFAULT_COUNTDOWN_CATEGORIES = ['会员', '账单', '截止', '重要日', '其他'] as const;
+
+const COUNTDOWN_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseUtcDate(dateStr: string): number | null {
+  if (!COUNTDOWN_DATE_RE.test(dateStr)) return null;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return dt.getTime();
+}
+
+export function isValidCountdownDate(dateStr: string): boolean {
+  return parseUtcDate(String(dateStr || '').trim()) !== null;
+}
+
+/** 精确计算两个 YYYY-MM-DD 日期的自然日差值（target - today，不受时区/夏令时影响） */
+export function diffCalendarDays(targetDate: string, todayStr: string = localDate()): number {
+  const a = parseUtcDate(targetDate);
+  const b = parseUtcDate(todayStr);
+  if (a === null || b === null) return 0;
+  return Math.round((a - b) / 86_400_000);
+}
+
+/** 按月/季/年续期推进日期，自动处理月末天数（如 1/31 + 1月 -> 2/28，闰年 2/29 + 1年 -> 2/28） */
+export function advanceCountdownDate(dateStr: string, cycle: CountdownCycle): string {
+  if (cycle === 'none' || !isValidCountdownDate(dateStr)) return dateStr;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const addMonths = cycle === 'monthly' ? 1 : cycle === 'quarterly' ? 3 : 12;
+  const totalMonths = y * 12 + (m - 1) + addMonths;
+  const nextY = Math.floor(totalMonths / 12);
+  const nextM = (totalMonths % 12) + 1;
+  const lastDayOfMonth = new Date(Date.UTC(nextY, nextM, 0)).getUTCDate();
+  const nextD = Math.min(d, lastDayOfMonth);
+  return `${String(nextY).padStart(4, '0')}-${String(nextM).padStart(2, '0')}-${String(nextD).padStart(2, '0')}`;
+}
+
+export function computeCountdownStatus(
+  item: Pick<CountdownItem, 'date' | 'warnDays'>,
+  todayStr: string = localDate(),
+): CountdownStatus {
+  const daysLeft = diffCalendarDays(item.date, todayStr);
+  const warn = Math.max(0, Number.isFinite(item.warnDays) ? Math.floor(item.warnDays) : 7);
+  if (daysLeft < 0) {
+    return {
+      daysLeft,
+      urgency: 'expired',
+      badgeText: `已过期 ${Math.abs(daysLeft)} 天`,
+      isAlert: true,
+    };
+  }
+  if (daysLeft === 0) {
+    return {
+      daysLeft: 0,
+      urgency: 'today',
+      badgeText: '今天到期',
+      isAlert: true,
+    };
+  }
+  if (daysLeft <= warn) {
+    return {
+      daysLeft,
+      urgency: 'urgent',
+      badgeText: `剩 ${daysLeft} 天`,
+      isAlert: true,
+    };
+  }
+  const soonThreshold = Math.max(warn * 2, 30);
+  if (daysLeft <= soonThreshold) {
+    return {
+      daysLeft,
+      urgency: 'soon',
+      badgeText: `剩 ${daysLeft} 天`,
+      isAlert: false,
+    };
+  }
+  return {
+    daysLeft,
+    urgency: 'normal',
+    badgeText: `剩 ${daysLeft} 天`,
+    isAlert: false,
+  };
+}
+
+export function sortCountdowns(items: CountdownItem[], todayStr: string = localDate()): CountdownItem[] {
+  return [...items].sort((a, b) => {
+    const da = diffCalendarDays(a.date, todayStr);
+    const db = diffCalendarDays(b.date, todayStr);
+    if (da !== db) return da - db;
+    return a.title.localeCompare(b.title, 'zh-Hans-CN');
+  });
+}
+
+function normalizeCountdownCycle(raw: string): CountdownCycle {
+  const v = String(raw || '').trim().toLowerCase();
+  if (v === 'monthly' || v === 'quarterly' || v === 'yearly') return v;
+  return 'none';
+}
+
+function normalizeWarnDays(raw: unknown): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 7;
+  return Math.min(365, Math.floor(n));
+}
+
+function cleanCountdownText(s: string): string {
+  return String(s || '')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .trim();
+}
+
+function parseCountdownMeta(raw: string): { id?: string; cycle?: CountdownCycle; warnDays?: number } {
+  const out: { id?: string; cycle?: CountdownCycle; warnDays?: number } = {};
+  for (const token of raw.trim().split(/\s+/)) {
+    const eq = token.indexOf('=');
+    if (eq <= 0) continue;
+    const k = token.slice(0, eq).toLowerCase();
+    const v = token.slice(eq + 1).trim();
+    if (k === 'id' && v) out.id = v;
+    else if (k === 'cycle') out.cycle = normalizeCountdownCycle(v);
+    else if (k === 'warn') out.warnDays = normalizeWarnDays(v);
+  }
+  return out;
+}
+
+/**
+ * 解析纯 Markdown 倒计时文件（Assets/Plans/Countdowns.md）。
+ * 支持标准格式：- `2026-12-25` **B站大会员** [会员] — 自动续费前关闭 <!-- cd:id=... cycle=yearly warn=7 -->
+ * 也兼容用户手写简化格式：- 2026-12-25 腾讯视频会员
+ */
+export function parseCountdownsMarkdown(md: string): CountdownItem[] {
+  const raw = String(md || '').replace(/\r\n/g, '\n');
+  const body = raw.replace(/^---\n[\s\S]*?\n---\n?/, '');
+  const lines = body.split('\n');
+
+  let currentHeadingCat = '';
+  const items: CountdownItem[] = [];
+  let seq = 0;
+
+  for (const line of lines) {
+    const h = line.match(/^##\s+(.+?)\s*$/);
+    if (h) {
+      currentHeadingCat = h[1].trim();
+      continue;
+    }
+
+    const m = line.match(/^[-*]\s+`?(\d{4}-\d{2}-\d{2})`?\s+(.+)$/);
+    if (!m) continue;
+
+    const date = m[1].trim();
+    if (!isValidCountdownDate(date)) continue;
+    let rest = m[2].trim();
+
+    let id = '';
+    let cycle: CountdownCycle = 'none';
+    let warnDays = 7;
+
+    const metaMatch = rest.match(/\s*<!--\s*cd:([^>]+?)\s*-->\s*$/i);
+    if (metaMatch) {
+      const parsed = parseCountdownMeta(metaMatch[1]);
+      if (parsed.id) id = parsed.id;
+      if (parsed.cycle) cycle = parsed.cycle;
+      if (parsed.warnDays !== undefined) warnDays = parsed.warnDays;
+      rest = rest.slice(0, metaMatch.index).trim();
+    }
+
+    let note = '';
+    const noteMatch = rest.match(/\s+(?:—|--)\s+(.*)$/);
+    if (noteMatch) {
+      note = noteMatch[1].trim();
+      rest = rest.slice(0, noteMatch.index).trim();
+    }
+
+    let category = currentHeadingCat || '会员';
+    const catMatch = rest.match(/\s*\[([^\]]+)\]\s*$/);
+    if (catMatch) {
+      category = catMatch[1].trim() || category;
+      rest = rest.slice(0, catMatch.index).trim();
+    }
+
+    const title = rest.replace(/^\*\*(.+)\*\*$/, '$1').trim();
+    if (!title) continue;
+
+    seq += 1;
+    items.push({
+      id: id || `cd-${date}-${seq}`,
+      title,
+      date,
+      category,
+      cycle,
+      warnDays,
+      note,
+    });
+  }
+
+  return items;
+}
+
+export function serializeCountdownsMarkdown(items: CountdownItem[], todayStr: string = localDate()): string {
+  const header = `---\ntype: countdowns\nupdated: ${todayStr}\n---\n`;
+  if (items.length === 0) return `${header}\n`;
+
+  const sorted = sortCountdowns(items, todayStr);
+  const rows = sorted.map((it) => {
+    const title = cleanCountdownText(it.title).replace(/\*\*/g, '') || '未命名提醒';
+    const cat = cleanCountdownText(it.category).replace(/[\[\]]/g, '') || '会员';
+    const note = cleanCountdownText(it.note);
+    const id = String(it.id || '').replace(/\s+/g, '') || `cd-${Date.now()}`;
+    const cycle = normalizeCountdownCycle(it.cycle);
+    const warnDays = normalizeWarnDays(it.warnDays);
+
+    const metaParts = [`id=${id}`];
+    if (cycle !== 'none') metaParts.push(`cycle=${cycle}`);
+    if (warnDays !== 7) metaParts.push(`warn=${warnDays}`);
+    const notePart = note ? ` — ${note}` : '';
+    return `- \`${it.date}\` **${title}** [${cat}]${notePart} <!-- cd:${metaParts.join(' ')} -->`;
+  });
+
+  return `${header}\n${rows.join('\n')}\n`;
+}
+
+export function upsertCountdownInMarkdown(
+  existingMd: string,
+  input: CountdownInput,
+  todayStr: string = localDate(),
+): { markdown: string; updated: boolean; item: CountdownItem } {
+  const title = cleanCountdownText(input.title).replace(/\*\*/g, '');
+  const date = String(input.date || '').trim();
+  const category = cleanCountdownText(input.category || '') || '会员';
+  const cycle = normalizeCountdownCycle(input.cycle || 'none');
+  const warnDays = normalizeWarnDays(input.warnDays ?? 7);
+  const note = cleanCountdownText(input.note || '');
+
+  const items = parseCountdownsMarkdown(existingMd);
+  let updated = false;
+  let targetId = input.id?.trim() || '';
+
+  const filtered = items.filter((it) => {
+    if (targetId && it.id === targetId) {
+      updated = true;
+      return false;
+    }
+    return true;
+  });
+
+  if (!targetId) {
+    targetId = `cd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  const nextItem: CountdownItem = {
+    id: targetId,
+    title,
+    date,
+    category,
+    cycle,
+    warnDays,
+    note,
+  };
+  filtered.push(nextItem);
+
+  return {
+    markdown: serializeCountdownsMarkdown(filtered, todayStr),
+    updated,
+    item: nextItem,
+  };
+}
+
+export function removeCountdownFromMarkdown(
+  existingMd: string,
+  id: string,
+  todayStr: string = localDate(),
+): string {
+  const items = parseCountdownsMarkdown(existingMd).filter((it) => it.id !== id);
+  return serializeCountdownsMarkdown(items, todayStr);
+}
+
+export function renewCountdownInMarkdown(
+  existingMd: string,
+  id: string,
+  cycleOverride?: CountdownCycle,
+  todayStr: string = localDate(),
+): { markdown: string; item: CountdownItem | null } {
+  const items = parseCountdownsMarkdown(existingMd);
+  let renewed: CountdownItem | null = null;
+  const next = items.map((it) => {
+    if (it.id !== id) return it;
+    const effectiveCycle = cycleOverride && cycleOverride !== 'none' ? cycleOverride : it.cycle;
+    if (effectiveCycle === 'none') return it;
+    renewed = {
+      ...it,
+      date: advanceCountdownDate(it.date, effectiveCycle),
+    };
+    return renewed;
+  });
+  return {
+    markdown: serializeCountdownsMarkdown(next, todayStr),
+    item: renewed,
+  };
 }

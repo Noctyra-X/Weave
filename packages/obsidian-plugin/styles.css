@@ -3589,4 +3589,358 @@ button.weave-memo-op-btn.is-done {
   margin-top: 2px;
 }
 
+/* ══════════════════════════════════════════════════
+ * 到期倒计时卡片（Assets/Plans/Countdowns.md）
+ * ══════════════════════════════════════════════════ */
+
+.weave-cd-card.has-alert {
+  border-color: color-mix(in srgb, var(--color-red, #ef4444) 26%, var(--background-modifier-border));
+}
+
+.weave-cd-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.weave-cd-alert-pill.is-expired,
+.weave-cd-alert-pill.is-urgent {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 14%, transparent);
+  color: var(--color-red, #ef4444);
+}
+
+.weave-cd-empty {
+  padding: 13px 12px;
+  border-radius: 9px;
+  border: 1px dashed var(--background-modifier-border);
+  font-size: 12px;
+  color: var(--text-faint);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.weave-cd-empty:hover {
+  border-color: var(--interactive-accent);
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--interactive-accent) 4%, transparent);
+}
+
+.weave-cd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.weave-cd-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--background-secondary) 55%, transparent);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.weave-cd-row:hover {
+  background: var(--background-modifier-hover);
+  border-color: var(--background-modifier-border);
+}
+
+.weave-cd-row.is-expired,
+.weave-cd-row.is-today {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 7%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--color-red, #ef4444) 22%, transparent);
+}
+
+.weave-cd-row.is-expired:hover,
+.weave-cd-row.is-today:hover {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 11%, var(--background-primary));
+}
+
+.weave-cd-row.is-urgent {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 4.5%, var(--background-primary));
+  border-color: color-mix(in srgb, var(--color-red, #ef4444) 14%, transparent);
+}
+
+.weave-cd-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  background: var(--text-faint);
+}
+
+.weave-cd-dot.is-expired,
+.weave-cd-dot.is-today,
+.weave-cd-dot.is-urgent {
+  background: var(--color-red, #ef4444);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-red, #ef4444) 18%, transparent);
+}
+
+.weave-cd-dot.is-soon {
+  background: var(--color-orange, #f59e0b);
+}
+
+.weave-cd-dot.is-normal {
+  background: var(--color-green, #22c55e);
+  opacity: 0.72;
+}
+
+.weave-cd-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.weave-cd-title-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.weave-cd-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-cd-cat,
+.weave-cd-cycle {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.weave-cd-cat {
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.weave-cd-cycle {
+  background: color-mix(in srgb, var(--interactive-accent) 11%, transparent);
+  color: var(--text-accent);
+}
+
+.weave-cd-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-faint);
+  min-width: 0;
+}
+
+.weave-cd-date {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.weave-cd-note {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.weave-cd-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.weave-cd-ops {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: max-width 0.16s ease, opacity 0.14s ease;
+}
+
+.weave-cd-row:hover .weave-cd-ops,
+.weave-cd-row:focus-within .weave-cd-ops {
+  max-width: 56px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.weave-home button.weave-cd-op-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.weave-home button.weave-cd-op-btn:hover {
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.weave-home button.weave-cd-op-btn.is-renew:hover {
+  color: var(--text-accent);
+}
+
+.weave-home button.weave-cd-op-btn.is-danger:hover {
+  color: var(--color-red, #ef4444);
+}
+
+.weave-cd-op-ico {
+  display: inline-flex;
+  align-items: center;
+}
+
+.weave-cd-op-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.weave-cd-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.weave-cd-badge.is-expired {
+  background: var(--color-red, #ef4444);
+  color: #ffffff;
+}
+
+.weave-cd-badge.is-today {
+  background: var(--color-red, #ef4444);
+  color: #ffffff;
+}
+
+.weave-cd-badge.is-urgent {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 15%, transparent);
+  color: var(--color-red, #ef4444);
+}
+
+.weave-cd-badge.is-soon {
+  background: color-mix(in srgb, var(--color-orange, #f59e0b) 16%, transparent);
+  color: var(--color-orange, #d97706);
+}
+
+.weave-cd-badge.is-normal {
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.weave-home button.weave-cd-more-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 28px;
+  margin-top: 6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  box-shadow: none;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.weave-home button.weave-cd-more-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+/* Countdown Modal 细微排版 */
+.weave-cd-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.weave-cd-quick-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.weave-cd-modal button.weave-cd-quick-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.weave-cd-modal button.weave-cd-quick-btn:hover {
+  color: var(--text-accent);
+  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 8%, var(--background-secondary));
+}
+
+.weave-cd-modal .weave-cd-modal-footer {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.weave-cd-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.weave-cd-modal button.weave-cd-del-btn {
+  border: 1px solid color-mix(in srgb, var(--color-red, #ef4444) 30%, transparent);
+  background: color-mix(in srgb, var(--color-red, #ef4444) 8%, transparent);
+  color: var(--color-red, #ef4444);
+  box-shadow: none;
+}
+
+.weave-cd-modal button.weave-cd-del-btn:hover {
+  background: color-mix(in srgb, var(--color-red, #ef4444) 16%, transparent);
+}
+
+
 

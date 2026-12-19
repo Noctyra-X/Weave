@@ -26,11 +26,11 @@
 | `Workbench/` | 正在学的资料 + 用户的手写笔记草稿 | 只处理 `status: ready` 的文件；`learning` / `draft` 状态的文件**不要碰** |
 | `Notes/` | 入库后的笔记，固定一级分类目录（见 `Config.md` 的 `notes_categories`，**不建二级子目录，AI 不擅自新增分类**） | 入库时按主主题写入对应分类；修改已有笔记只限于加链接、合并重复内容 |
 | `Assets/Inbox/` | 外部资料收集箱（已本地化），等用户决定学不学 | 写入新资料；填写 `summary`、`ai_recommend`、`ai_reason`、`tags` |
-| `Assets/Plans/` | 用户的日常待办（`Tasks.md`）、随手便签（`Memo.md`）、网址收藏（`Bookmarks.md`）与长期规划笔记（`type: plan`） | **纯手写区，不要修改**（用户主动询问时只读；例外：`Bookmarks.md` 中 `## 待分类` / `## 未分类` 下的网址可在 `weave-file` 或用户要求时自动归类，已分类条目绝不改动、不删除） |
+| `Assets/Plans/` | 用户的日常待办（`Tasks.md`）、随手便签（`Memo.md`）、网址收藏（`Bookmarks.md`）、到期倒计时（`Countdowns.md`）与长期规划笔记（`type: plan`） | **纯手写区，不要修改**（用户主动询问时只读；例外：`Bookmarks.md` 中 `## 待分类` / `## 未分类` 下的网址可在 `weave-file` 或用户要求时自动归类，已分类条目绝不改动、不删除） |
 | `Assets/Daily/YYYY/YYYY-MM-DD.md` | 日记 | 只能在「🤖 AI 日志」小节末尾追加 |
 | `Assets/Attachments/` | 图片按 `YYYY-MM/` 分桶（时间戳命名）；`PDF/` 放 PDF | 写入，不删除 |
 | `Assets/Clips/` | 剪藏原档（HTML）与视频字幕原稿（`-transcript.md`） | 写入，不删除 |
-| `Assets/MindMaps/` | 思维导图文件（`.mindmap`） | 写入，不删除 |
+| `Assets/MindMaps/` | 思维导图（`.mindmap`）与流程图（`.flow`）文件 | 写入，不删除 |
 | `Assets/System/Templates/` | 笔记模板 | 新建笔记时参照 |
 | `Assets/System/Bases/` | Bases 视图 | 用户要求时才改 |
 | `Assets/System/Config.md` | 共享系统配置（目录、`notes_categories`、工作流开关） | 每次处理前先读（或跑 `vault-index.mjs config`），用户可在 Obsidian 直接改 |

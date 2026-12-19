@@ -5,6 +5,7 @@ import {
   buildHeatmapWeeks,
   buildHomeModel,
   collectBookmarkCategories,
+  computeCountdownStatus,
   computeReorderedPlanPaths,
   extractBookmarkHost,
   filterFiledItems,
@@ -12,16 +13,20 @@ import {
   isInFolder,
   localDate,
   parseBookmarksMarkdown,
+  parseCountdownsMarkdown,
   parseMemoItems,
   parsePlanNote,
   parseTasksMarkdown,
   pickFirstImageEmbed,
   searchHomeItems,
+  sortCountdowns,
   sortPlanItems,
   UNCLASSIFIED_BOOKMARK_CATEGORY,
   type BookmarkInput,
   type BookmarkItem,
   type CategoryRule,
+  type CountdownCycle,
+  type CountdownItem,
   type HomeItem,
   type HomeModel,
   type MemoColor,
@@ -391,6 +396,9 @@ export class WeaveHomeView extends ItemView {
   private memoOutsideCleanup: (() => void) | null = null;
   private bookmarkItems: BookmarkItem[] = [];
   private bookmarkCatFilter = 'ALL';
+  private countdownItems: CountdownItem[] = [];
+  private countdownsByDate: Record<string, string[]> = {};
+  private countdownsExpanded = false;
   private resolvedIconCache = new Map<string, string>();
   private iconFetchInflight = new Map<string, Promise<string>>();
   private dueCountsByDate: Record<string, number> = {};
@@ -520,13 +528,34 @@ export class WeaveHomeView extends ItemView {
       this.bookmarkCatFilter = 'ALL';
     }
 
+    const countdownsPath =
+      this.plugin.settings.countdownsFile.replace(/\\/g, '/').replace(/^\/+/, '') || 'Assets/Plans/Countdowns.md';
+    const countdownsFile = this.app.vault.getAbstractFileByPath(countdownsPath);
+    if (countdownsFile instanceof TFile) {
+      const md = await this.app.vault.read(countdownsFile);
+      if (token !== this.renderToken) return;
+      this.countdownItems = sortCountdowns(parseCountdownsMarkdown(md), localDate());
+    } else {
+      this.countdownItems = [];
+    }
+
+    const cdByDate: Record<string, string[]> = {};
+    for (const cd of this.countdownItems) {
+      dueMap[cd.date] = (dueMap[cd.date] || 0) + 1;
+      if (!cdByDate[cd.date]) cdByDate[cd.date] = [];
+      cdByDate[cd.date].push(cd.title);
+    }
+    this.countdownsByDate = cdByDate;
+    this.dueCountsByDate = dueMap;
+
     const plansFolder = this.plugin.settings.plansFolder;
     const planFiles = files.filter(
       (f) =>
         isInFolder(f.path, plansFolder) &&
         f.path !== tasksPath &&
         f.path !== memoPath &&
-        f.path !== bookmarksPath,
+        f.path !== bookmarksPath &&
+        f.path !== countdownsPath,
     );
     const loadedPlans: PlanItem[] = [];
     for (const pf of planFiles) {
@@ -828,7 +857,7 @@ export class WeaveHomeView extends ItemView {
 
     // 1.2 主内容非对称 Bento 网格（按勾选动态排布）
     const hasMain = w.workbench || w.inbox;
-    const hasSide = w.tasks || w.plans || w.memo || w.bookmarks || w.commands || w.categories || w.recent;
+    const hasSide = w.countdowns || w.tasks || w.plans || w.memo || w.bookmarks || w.commands || w.categories || w.recent;
 
     if (hasMain || hasSide) {
       const bento = el.createDiv({
@@ -841,6 +870,7 @@ export class WeaveHomeView extends ItemView {
       }
       if (hasSide) {
         const sideCol = bento.createDiv({ cls: 'weave-bento-side' });
+        if (w.countdowns) this.renderBentoCountdownsCard(sideCol);
         if (w.tasks) this.renderBentoTasksCard(sideCol);
         if (w.plans) this.renderBentoPlansCard(sideCol);
         if (w.memo) this.renderBentoMemoCard(sideCol);
@@ -915,9 +945,12 @@ export class WeaveHomeView extends ItemView {
     const cells = buildCalendarMonth(this.calYear, this.calMonth, this.activityCounts);
     for (const c of cells) {
       const dueCnt = this.dueCountsByDate[c.date] || 0;
+      const cdNames = this.countdownsByDate[c.date] || [];
       const tipParts = [c.date];
       if (c.count > 0) tipParts.push(`${c.count} 篇笔记`);
-      if (dueCnt > 0) tipParts.push(`${dueCnt} 项到期`);
+      if (cdNames.length > 0) tipParts.push(`到期：${cdNames.join('、')}`);
+      const taskDueCnt = Math.max(0, dueCnt - cdNames.length);
+      if (taskDueCnt > 0) tipParts.push(`${taskDueCnt} 项待办到期`);
       const cell = grid.createDiv({
         cls: `weave-cal-day${c.inMonth ? '' : ' is-out'}${c.isToday ? ' is-today' : ''}${c.count > 0 ? ' has-activity' : ''}${dueCnt > 0 ? ' has-due' : ''}`,
         attr: { title: tipParts.join(' · ') },
@@ -1226,6 +1259,148 @@ export class WeaveHomeView extends ItemView {
           void this.plugin.togglePlanMilestoneFocus(plan.path, nextMs.lineIndex);
         });
       }
+    }
+  }
+
+  /** 总览右侧：到期倒计时提醒卡片（会员到期 / 账单 / 重要截止日，保存在 Assets/Plans/Countdowns.md） */
+  private renderBentoCountdownsCard(parent: HTMLElement): void {
+    const today = localDate();
+    const todayYear = today.slice(0, 4);
+    const items = sortCountdowns(this.countdownItems, today);
+    const computed = items.map((item) => ({ item, status: computeCountdownStatus(item, today) }));
+
+    const expiredCount = computed.filter((x) => x.status.urgency === 'expired').length;
+    const alertCount = computed.filter((x) => x.status.isAlert).length;
+
+    const card = parent.createDiv({
+      cls: `weave-bento-card weave-cd-card${alertCount > 0 ? ' has-alert' : ''}`,
+    });
+
+    const head = card.createDiv({ cls: 'weave-card-head' });
+    const headLeft = head.createDiv({ cls: 'weave-card-head-left' });
+    iconEl(headLeft, 'hourglass', `weave-card-ico ${alertCount > 0 ? 'is-tone-red' : 'is-tone-purple'}`);
+    headLeft.createSpan({ text: '到期倒计时', cls: 'weave-card-title' });
+
+    if (expiredCount > 0) {
+      headLeft.createSpan({ text: `${expiredCount} 项已过期`, cls: 'weave-cd-alert-pill is-expired' });
+    } else if (alertCount > 0) {
+      headLeft.createSpan({ text: `${alertCount} 项临期`, cls: 'weave-cd-alert-pill is-urgent' });
+    } else if (items.length > 0) {
+      headLeft.createSpan({ text: String(items.length), cls: 'weave-card-count' });
+    }
+
+    const headRight = head.createDiv({ cls: 'weave-card-head-right' });
+
+    const addBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '添加到期提醒' },
+    });
+    iconEl(addBtn, 'plus', 'weave-link-ico');
+    addBtn.addEventListener('click', () => this.plugin.openCountdownModal());
+
+    const fileBtn = headRight.createEl('button', {
+      type: 'button',
+      cls: 'weave-link-btn',
+      attr: { title: '打开 Countdowns.md' },
+    });
+    iconEl(fileBtn, 'file-text', 'weave-link-ico');
+    fileBtn.addEventListener('click', () => void this.plugin.openCountdownsFile());
+
+    if (computed.length === 0) {
+      const empty = card.createDiv({ cls: 'weave-cd-empty' });
+      empty.createSpan({ text: '记下会员到期、账单缴费、截止日期… 点此添加' });
+      empty.addEventListener('click', () => this.plugin.openCountdownModal());
+      return;
+    }
+
+    const CYCLE_SHORT: Record<CountdownCycle, string> = {
+      none: '',
+      monthly: '按月',
+      quarterly: '按季',
+      yearly: '按年',
+    };
+    const CYCLE_RENEW_TIP: Record<CountdownCycle, string> = {
+      none: '',
+      monthly: '一键续期（+1个月）',
+      quarterly: '一键续期（+3个月）',
+      yearly: '一键续期（+1年）',
+    };
+
+    const MAX_COLLAPSED = 5;
+    const visible = this.countdownsExpanded ? computed : computed.slice(0, MAX_COLLAPSED);
+
+    const list = card.createDiv({ cls: 'weave-cd-list' });
+    for (const { item, status } of visible) {
+      const row = list.createDiv({ cls: `weave-cd-row is-${status.urgency}` });
+      row.setAttr('title', item.note ? `${item.title} · ${item.date}\n${item.note}` : `${item.title} · ${item.date}`);
+
+      row.createSpan({ cls: `weave-cd-dot is-${status.urgency}` });
+
+      const main = row.createDiv({ cls: 'weave-cd-main' });
+      const titleLine = main.createDiv({ cls: 'weave-cd-title-line' });
+      titleLine.createSpan({ text: item.title, cls: 'weave-cd-title' });
+      if (item.category) {
+        titleLine.createSpan({ text: item.category, cls: 'weave-cd-cat' });
+      }
+      if (item.cycle !== 'none') {
+        titleLine.createSpan({ text: CYCLE_SHORT[item.cycle], cls: 'weave-cd-cycle' });
+      }
+
+      const metaLine = main.createDiv({ cls: 'weave-cd-meta' });
+      const dateDisplay = item.date.startsWith(`${todayYear}-`) ? item.date.slice(5) : item.date;
+      metaLine.createSpan({ text: `${dateDisplay} 到期`, cls: 'weave-cd-date' });
+      if (item.note) {
+        metaLine.createSpan({ text: `· ${item.note}`, cls: 'weave-cd-note' });
+      }
+
+      const right = row.createDiv({ cls: 'weave-cd-right' });
+
+      const ops = right.createDiv({ cls: 'weave-cd-ops' });
+      if (item.cycle !== 'none') {
+        const renewBtn = ops.createEl('button', {
+          type: 'button',
+          cls: 'weave-cd-op-btn is-renew',
+          attr: { title: CYCLE_RENEW_TIP[item.cycle], 'aria-label': CYCLE_RENEW_TIP[item.cycle] },
+        });
+        iconEl(renewBtn, 'refresh-cw', 'weave-cd-op-ico');
+        renewBtn.addEventListener('click', (evt) => {
+          evt.stopPropagation();
+          void this.plugin.renewCountdown(item.id);
+        });
+      }
+
+      const delBtn = ops.createEl('button', {
+        type: 'button',
+        cls: 'weave-cd-op-btn is-danger',
+        attr: { title: '删除提醒', 'aria-label': '删除提醒' },
+      });
+      iconEl(delBtn, 'trash-2', 'weave-cd-op-ico');
+      delBtn.addEventListener('click', (evt) => {
+        evt.stopPropagation();
+        void this.plugin.removeCountdown(item.id);
+      });
+
+      right.createSpan({
+        text: status.badgeText,
+        cls: `weave-cd-badge is-${status.urgency}`,
+      });
+
+      row.addEventListener('click', () => {
+        this.plugin.openCountdownModal(item);
+      });
+    }
+
+    if (computed.length > MAX_COLLAPSED) {
+      const toggleBtn = card.createEl('button', {
+        type: 'button',
+        cls: 'weave-cd-more-btn',
+        text: this.countdownsExpanded ? '收起列表' : `展开全部 (${computed.length})`,
+      });
+      toggleBtn.addEventListener('click', () => {
+        this.countdownsExpanded = !this.countdownsExpanded;
+        this.renderBody();
+      });
     }
   }
 

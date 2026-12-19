@@ -229,7 +229,7 @@ body.weave-diagram-active .status-bar .plugin-properties {
 .wf-lib-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 2px;
 }
 
 .wf-lib-grid button.wf-shape-tile {
@@ -243,24 +243,22 @@ body.weave-diagram-active .status-bar .plugin-properties {
   gap: 5px;
   padding: 8px 4px 7px;
   border-radius: 9px;
-  border: 1px solid var(--background-modifier-border);
-  background: color-mix(in srgb, var(--background-secondary) 55%, transparent);
+  border: none;
+  background: transparent;
   color: var(--text-muted);
   cursor: grab;
   box-shadow: none;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .wf-lib-grid button.wf-shape-tile:hover {
   background: var(--background-modifier-hover);
-  border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
   color: var(--text-normal);
   transform: translateY(-1px);
 }
 
 .wf-lib-grid button.wf-shape-tile.is-active {
   background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
-  border-color: var(--interactive-accent);
   color: var(--interactive-accent);
 }
 
@@ -305,15 +303,15 @@ body.weave-diagram-active .status-bar .plugin-properties {
   height: 32px;
   padding: 0;
   border-radius: 7px;
-  border: 1px solid transparent;
-  background: color-mix(in srgb, var(--background-secondary) 65%, transparent);
+  border: none;
+  background: transparent;
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   box-shadow: none;
-  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .wf-inspector-shape-grid button.wf-inspector-shape-btn:hover {
@@ -323,7 +321,6 @@ body.weave-diagram-active .status-bar .plugin-properties {
 
 .wf-inspector-shape-grid button.wf-inspector-shape-btn.is-active {
   background: color-mix(in srgb, var(--interactive-accent) 15%, transparent);
-  border-color: var(--interactive-accent);
   color: var(--interactive-accent);
 }
 

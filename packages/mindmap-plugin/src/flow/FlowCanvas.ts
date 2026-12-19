@@ -225,6 +225,9 @@ export class FlowCanvas {
 
   private lastEdgeGeoms = new Map<string, FlowEdgeGeometry>();
   private suppressContextMenuUntil = 0;
+  private pointerWasInside = true;
+  private prevLeftClick: { x: number; y: number; time: number; moved: boolean; closedEditor: boolean } | null = null;
+  private lastLeftClick: { x: number; y: number; time: number; moved: boolean; closedEditor: boolean } | null = null;
 
   private stageEl!: HTMLElement;
   private canvasEl!: HTMLCanvasElement;
@@ -304,6 +307,15 @@ export class FlowCanvas {
     const onWinPointerUp = (e: PointerEvent) => this.handlePointerUp(e);
     const onKeyDown = (e: KeyboardEvent) => this.handleKeyDown(e);
     const onKeyUp = (e: KeyboardEvent) => this.handleKeyUp(e);
+    const onWinBlur = () => {
+      this.spacePressed = false;
+      if (this.activeDrag) {
+        this.activeDrag = null;
+        this.snapGuides = [];
+        this.requestFrame();
+      }
+      this.updateCursor();
+    };
 
     this.canvasEl.addEventListener('pointerdown', onPointerDown);
     this.canvasEl.addEventListener('dblclick', onDblClick);
@@ -315,6 +327,7 @@ export class FlowCanvas {
     win.addEventListener('pointercancel', onWinPointerUp);
     this.stageEl.addEventListener('keydown', onKeyDown);
     win.addEventListener('keyup', onKeyUp);
+    win.addEventListener('blur', onWinBlur);
 
     let resizeScheduled = false;
     this.resizeObserver = new ResizeObserver(() => {
@@ -351,6 +364,7 @@ export class FlowCanvas {
       () => win.removeEventListener('pointercancel', onWinPointerUp),
       () => this.stageEl.removeEventListener('keydown', onKeyDown),
       () => win.removeEventListener('keyup', onKeyUp),
+      () => win.removeEventListener('blur', onWinBlur),
       () => this.resizeObserver?.disconnect(),
       () => obs.disconnect(),
     );
@@ -744,7 +758,7 @@ export class FlowCanvas {
     this.selectedNodeIds.clear();
     this.selectedEdgeId = null;
     this.closeInlineEditor();
-    this.effects.add(new ViewOutlineFlashEffect(RgbaColor.parse('#3b82f6'), 18, 0.32, this.edgeGlowSize));
+    this.effects.add(new ViewOutlineFlashEffect(RgbaColor.parse('#3b82f6'), 18, 0.34, this.edgeGlowSize));
     this.sound.play('undo');
     this.emitChange();
     this.notifySelection();
@@ -758,7 +772,7 @@ export class FlowCanvas {
     this.selectedNodeIds.clear();
     this.selectedEdgeId = null;
     this.closeInlineEditor();
-    this.effects.add(new ViewOutlineFlashEffect(RgbaColor.parse('#10b981'), 18, 0.32, this.edgeGlowSize));
+    this.effects.add(new ViewOutlineFlashEffect(RgbaColor.parse('#10b981'), 18, 0.34, this.edgeGlowSize));
     this.sound.play('redo');
     this.emitChange();
     this.notifySelection();
@@ -1054,25 +1068,6 @@ export class FlowCanvas {
     const c = RgbaColor.parse(this.canvasBgColor, new RgbaColor(255, 255, 255, 1));
     const lum = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
     return lum < 140;
-  }
-
-  private triggerViewportEdgeHit(clientX: number, clientY: number, lastAt: number): number {
-    const now = performance.now();
-    if (now - lastAt < 280) return lastAt;
-    const rect = this.canvasEl.getBoundingClientRect();
-    const pad = 10;
-    const hitBorder =
-      clientX <= rect.left + pad ||
-      clientX >= rect.right - pad ||
-      clientY <= rect.top + pad ||
-      clientY >= rect.bottom - pad;
-    if (!hitBorder) return lastAt;
-    this.effects.add(
-      new ViewOutlineFlashEffect(RgbaColor.parse(this.bladeHitColor || '#ef4444'), 18, 0.42, this.edgeGlowSize),
-    );
-    this.sound.play('edgeHit');
-    this.requestFrame();
-    return now;
   }
 
   private pushHistory(): void {
@@ -1385,26 +1380,41 @@ export class FlowCanvas {
     this.canvasEl.style.cursor = 'default';
   }
 
+  private raiseNodeZOrder(nodeId: string): void {
+    const idx = this.doc.nodes.findIndex((n) => n.id === nodeId);
+    if (idx < 0 || idx === this.doc.nodes.length - 1) return;
+    const [node] = this.doc.nodes.splice(idx, 1);
+    this.doc.nodes.push(node);
+  }
+
   private handleWheel(e: WheelEvent): void {
     e.preventDefault();
     const pt = this.clientToScreen(e.clientX, e.clientY);
 
-    // 与 MindMap 完全一致：Shift + 滚轮平移，直接滚轮阻尼缩放
-    if (e.shiftKey) {
+    // 与 MindMap 完全一致：Shift + 滚轮平移，直接滚轮阻尼缩放（1.14 步进倍率）
+    if (e.shiftKey && !e.ctrlKey && !e.metaKey) {
       this.camera.panByScreenDelta(-e.deltaY, -e.deltaX);
       this.requestFrame();
       return;
     }
 
-    const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+    const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
     this.camera.zoomAtScreenPoint(pt, factor);
     this.requestFrame();
   }
 
   private handlePointerDown(e: PointerEvent): void {
+    let closedEditor = false;
     if (this.editingNodeId || this.editingEdgeId) {
+      closedEditor = true;
       this.commitInlineEditor();
       this.requestFrame();
+    }
+    this.pointerWasInside = true;
+
+    if (e.button === 0) {
+      this.prevLeftClick = this.lastLeftClick;
+      this.lastLeftClick = { x: e.clientX, y: e.clientY, time: performance.now(), moved: false, closedEditor };
     }
 
     // 中键 / 空格+左键 / 只读模式 → 拖动画布平移
@@ -1550,10 +1560,13 @@ export class FlowCanvas {
       }
     }
 
-    // 5. 命中节点或分组
+    // 5. 命中节点或分组（非容器节点自动置顶 Z-order，与 MindMap 一致）
     const hitNode = this.hitTestNodeAt(world.x, world.y);
     if (hitNode) {
       const nid = hitNode.id;
+      if (!isContainerShape(hitNode.shape)) {
+        this.raiseNodeZOrder(nid);
+      }
       if (e.shiftKey) {
         if (this.selectedNodeIds.has(nid)) this.selectedNodeIds.delete(nid);
         else this.selectedNodeIds.add(nid);
@@ -1632,6 +1645,20 @@ export class FlowCanvas {
 
   private handleDblClick(e: MouseEvent): void {
     if (this.readOnly) return;
+    // 严格对齐 MindMap：两次左键点击距离必须 ≤ 12px、间隔 ≤ 450ms、未拖拽且非刚退出编辑态，
+    // 杜绝「点一下隔一段距离再点」误判双击新建节点
+    if (
+      !this.prevLeftClick ||
+      !this.lastLeftClick ||
+      this.prevLeftClick.moved ||
+      this.lastLeftClick.moved ||
+      this.prevLeftClick.closedEditor ||
+      this.lastLeftClick.closedEditor ||
+      this.lastLeftClick.time - this.prevLeftClick.time > 450 ||
+      Math.hypot(this.lastLeftClick.x - this.prevLeftClick.x, this.lastLeftClick.y - this.prevLeftClick.y) > 12
+    ) {
+      return;
+    }
     const world = this.clientToWorld(e.clientX, e.clientY);
 
     // 双击折线中段把手 → 一键恢复自动路由
@@ -1716,6 +1743,36 @@ export class FlowCanvas {
       return;
     }
 
+    if (this.lastLeftClick && Math.hypot(e.clientX - this.lastLeftClick.x, e.clientY - this.lastLeftClick.y) > 5) {
+      this.lastLeftClick.moved = true;
+    }
+
+    // 与 MindMap 完全一致的越界强停受击特效（mouseMoveOutWindowForcedShutdown）：
+    // 手势进行中指针跨出画布边缘瞬间，视口四边红光内发光闪烁 + 低沉受击音；若在划刀则立即贴边结算斩断
+    const screenPt = this.clientToScreen(e.clientX, e.clientY);
+    const { width: vw, height: vh } = this.camera.getViewport();
+    const inside = screenPt.x >= 2 && screenPt.y >= 2 && screenPt.x <= vw - 2 && screenPt.y <= vh - 2;
+    if (this.pointerWasInside && !inside && (drag.kind === 'right-blade' || drag.kind === 'move')) {
+      this.effects.add(
+        new ViewOutlineFlashEffect(RgbaColor.parse(this.bladeHitColor || '#ef4444'), 18, 0.42, this.edgeGlowSize),
+      );
+      this.sound.play('edgeHit');
+      this.pointerWasInside = false;
+
+      if (drag.kind === 'right-blade') {
+        const clamped = this.camera.screenToWorld(
+          new Vec2(Math.max(0, Math.min(vw, screenPt.x)), Math.max(0, Math.min(vh, screenPt.y))),
+        );
+        drag.curWorld = { x: clamped.x, y: clamped.y };
+        this.recomputeBladeHits(drag, e.clientX, e.clientY);
+        this.finishRightBlade(drag, e.clientX, e.clientY);
+        return;
+      }
+      this.requestFrame();
+    } else {
+      this.pointerWasInside = inside;
+    }
+
     if (drag.kind === 'pan') {
       const dx = e.clientX - drag.lastClientX;
       const dy = e.clientY - drag.lastClientY;
@@ -1789,7 +1846,6 @@ export class FlowCanvas {
           );
         }
       }
-      drag.lastEdgeHitAt = this.triggerViewportEdgeHit(e.clientX, e.clientY, drag.lastEdgeHitAt);
       this.requestFrame();
       return;
     }
@@ -1873,108 +1929,7 @@ export class FlowCanvas {
     if (drag.kind === 'right-blade') {
       const world = this.clientToWorld(e.clientX, e.clientY);
       drag.curWorld = world;
-      const a = new Vec2(drag.startWorld.x, drag.startWorld.y);
-      const b = new Vec2(world.x, world.y);
-      const slashAngle = Math.atan2(b.y - a.y, b.x - a.x);
-      const hitColor = RgbaColor.parse(this.bladeHitColor || '#ef4444');
-
-      // 与 MindMap 完全一致：每帧严格按当前光刃线段 (startWorld -> curWorld) 实时重算命中集，
-      // 划过去后再移回空白处会自动取消高亮，松手不会误删
-      const prevEdges = new Set(drag.hitEdgeIds);
-      const prevLabels = new Set(drag.hitLabelEdgeIds);
-      const prevNodes = new Set(drag.hitNodeIds);
-      drag.hitEdgeIds.clear();
-      drag.hitLabelEdgeIds.clear();
-      drag.hitNodeIds.clear();
-      drag.hitEdgeMeta.clear();
-      drag.hitLabelMeta.clear();
-      drag.hitNodeMeta.clear();
-
-      if (Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY) >= 8) {
-        const effectiveDark = this.resolveEffectiveDark();
-        const paletteMap = effectiveDark ? EDGE_STROKES_DARK : EDGE_STROKES_LIGHT;
-
-        for (const edge of this.doc.edges) {
-          const geom = this.lastEdgeGeoms.get(edge.id);
-          if (!geom) continue;
-          const poly = geom.points.map((p) => new Vec2(p.x, p.y));
-          const edgeColor =
-            !edge.color || edge.color === 'default'
-              ? hitColor
-              : RgbaColor.parse(paletteMap[edge.color] || this.bladeHitColor || '#ef4444');
-          const lr = edge.label && geom.labelRect
-            ? new Rect(geom.labelRect.x, geom.labelRect.y, geom.labelRect.w, geom.labelRect.h)
-            : null;
-
-          // 检查当前光刃是否命中「标签胶囊之外的裸露连线」
-          let exposedWireHit: Vec2 | null = null;
-          let insideLabelWireHit: Vec2 | null = null;
-          if (lr) {
-            const safeBox = lr.expand(4);
-            for (let i = 0; i < poly.length - 1; i++) {
-              const pt = segmentIntersection(a, b, poly[i], poly[i + 1]);
-              if (!pt) continue;
-              if (safeBox.contains(pt)) insideLabelWireHit = pt;
-              else {
-                exposedWireHit = pt;
-                break;
-              }
-            }
-          } else {
-            exposedWireHit = segmentPolylineHit(a, b, poly);
-          }
-
-          if (exposedWireHit) {
-            drag.hitEdgeIds.add(edge.id);
-            drag.hitEdgeMeta.set(edge.id, {
-              cutPoint: exposedWireHit,
-              polyline: poly,
-              color: edgeColor,
-            });
-            if (!prevEdges.has(edge.id)) {
-              this.effects.add(new SparkBurstEffect(exposedWireHit, slashAngle, hitColor, 6, Math.PI / 2, 22));
-              this.sound.play('sweepEdge', drag.hitEdgeIds.size - 1);
-            }
-          } else if (lr) {
-            const cutPts = segmentRectCutPoints(lr, a, b) || (insideLabelWireHit ? [insideLabelWireHit] : null);
-            if (cutPts && cutPts.length > 0) {
-              drag.hitLabelEdgeIds.add(edge.id);
-              drag.hitLabelMeta.set(edge.id, {
-                cutPoints: cutPts,
-                rect: lr,
-                fill: RgbaColor.parse(effectiveDark ? '#1f1f24' : '#ffffff'),
-                stroke: edgeColor,
-              });
-              if (!prevLabels.has(edge.id)) {
-                this.effects.add(new SparkBurstEffect(cutPts[0], slashAngle, hitColor, 6, Math.PI / 2, 22));
-                this.sound.play('sweepNode', drag.hitLabelEdgeIds.size - 1);
-              }
-            }
-          }
-        }
-
-        for (const node of this.doc.nodes) {
-          if (isContainerShape(node.shape)) continue;
-          const rect = new Rect(node.x, node.y, node.w, node.h);
-          const cutPts = segmentRectCutPoints(rect, a, b);
-          if (cutPts && cutPts.length > 0) {
-            drag.hitNodeIds.add(node.id);
-            const pal = getFlowPalette(node.color, effectiveDark);
-            const fxAccent = node.color === 'default' ? hitColor : RgbaColor.parse(pal.stroke);
-            drag.hitNodeMeta.set(node.id, {
-              cutPoints: cutPts,
-              rect,
-              fill: RgbaColor.parse(pal.fill),
-              stroke: fxAccent,
-            });
-            if (!prevNodes.has(node.id)) {
-              this.effects.add(new SparkBurstEffect(cutPts[0], slashAngle, hitColor, 8, Math.PI / 2, 24));
-              this.sound.play('sweepNode', drag.hitNodeIds.size - 1);
-            }
-          }
-        }
-        drag.lastEdgeHitAt = this.triggerViewportEdgeHit(e.clientX, e.clientY, drag.lastEdgeHitAt);
-      }
+      this.recomputeBladeHits(drag, e.clientX, e.clientY);
       this.requestFrame();
       return;
     }
@@ -1997,9 +1952,241 @@ export class FlowCanvas {
     }
   }
 
+  private recomputeBladeHits(drag: RightBladeDrag, clientX: number, clientY: number): void {
+    const a = new Vec2(drag.startWorld.x, drag.startWorld.y);
+    const b = new Vec2(drag.curWorld.x, drag.curWorld.y);
+    const slashAngle = Math.atan2(b.y - a.y, b.x - a.x);
+    const hitColor = RgbaColor.parse(this.bladeHitColor || '#ef4444');
+
+    const prevEdges = new Set(drag.hitEdgeIds);
+    const prevLabels = new Set(drag.hitLabelEdgeIds);
+    const prevNodes = new Set(drag.hitNodeIds);
+    drag.hitEdgeIds.clear();
+    drag.hitLabelEdgeIds.clear();
+    drag.hitNodeIds.clear();
+    drag.hitEdgeMeta.clear();
+    drag.hitLabelMeta.clear();
+    drag.hitNodeMeta.clear();
+
+    if (Math.hypot(clientX - drag.startClientX, clientY - drag.startClientY) < 8) return;
+
+    const effectiveDark = this.resolveEffectiveDark();
+    const paletteMap = effectiveDark ? EDGE_STROKES_DARK : EDGE_STROKES_LIGHT;
+
+    for (const edge of this.doc.edges) {
+      const geom = this.lastEdgeGeoms.get(edge.id);
+      if (!geom) continue;
+      const poly = geom.points.map((p) => new Vec2(p.x, p.y));
+      const edgeColor =
+        !edge.color || edge.color === 'default'
+          ? hitColor
+          : RgbaColor.parse(paletteMap[edge.color] || this.bladeHitColor || '#ef4444');
+      const lr = edge.label && geom.labelRect
+        ? new Rect(geom.labelRect.x, geom.labelRect.y, geom.labelRect.w, geom.labelRect.h)
+        : null;
+
+      let exposedWireHit: Vec2 | null = null;
+      let insideLabelWireHit: Vec2 | null = null;
+      if (lr) {
+        const safeBox = lr.expand(4);
+        for (let i = 0; i < poly.length - 1; i++) {
+          const pt = segmentIntersection(a, b, poly[i], poly[i + 1]);
+          if (!pt) continue;
+          if (safeBox.contains(pt)) insideLabelWireHit = pt;
+          else {
+            exposedWireHit = pt;
+            break;
+          }
+        }
+      } else {
+        exposedWireHit = segmentPolylineHit(a, b, poly);
+      }
+
+      if (exposedWireHit) {
+        drag.hitEdgeIds.add(edge.id);
+        drag.hitEdgeMeta.set(edge.id, { cutPoint: exposedWireHit, polyline: poly, color: edgeColor });
+        if (!prevEdges.has(edge.id)) {
+          this.effects.add(new SparkBurstEffect(exposedWireHit, slashAngle, hitColor, 6, Math.PI / 2, 22));
+          this.sound.play('sweepEdge', drag.hitEdgeIds.size - 1);
+        }
+      } else if (lr) {
+        const cutPts = segmentRectCutPoints(lr, a, b) || (insideLabelWireHit ? [insideLabelWireHit] : null);
+        if (cutPts && cutPts.length > 0) {
+          drag.hitLabelEdgeIds.add(edge.id);
+          drag.hitLabelMeta.set(edge.id, {
+            cutPoints: cutPts,
+            rect: lr,
+            fill: RgbaColor.parse(effectiveDark ? '#1f1f24' : '#ffffff'),
+            stroke: edgeColor,
+          });
+          if (!prevLabels.has(edge.id)) {
+            this.effects.add(new SparkBurstEffect(cutPts[0], slashAngle, hitColor, 6, Math.PI / 2, 22));
+            this.sound.play('sweepNode', drag.hitLabelEdgeIds.size - 1);
+          }
+        }
+      }
+    }
+
+    for (const node of this.doc.nodes) {
+      if (isContainerShape(node.shape)) continue;
+      const rect = new Rect(node.x, node.y, node.w, node.h);
+      const cutPts = segmentRectCutPoints(rect, a, b);
+      if (cutPts && cutPts.length > 0) {
+        drag.hitNodeIds.add(node.id);
+        const pal = getFlowPalette(node.color, effectiveDark);
+        const fxAccent = node.color === 'default' ? hitColor : RgbaColor.parse(pal.stroke);
+        drag.hitNodeMeta.set(node.id, {
+          cutPoints: cutPts,
+          rect,
+          fill: RgbaColor.parse(pal.fill),
+          stroke: fxAccent,
+        });
+        if (!prevNodes.has(node.id)) {
+          this.effects.add(new SparkBurstEffect(cutPts[0], slashAngle, hitColor, 8, Math.PI / 2, 24));
+          this.sound.play('sweepNode', drag.hitNodeIds.size - 1);
+        }
+      }
+    }
+  }
+
+  private finishRightBlade(drag: RightBladeDrag, clientX: number, clientY: number): void {
+    this.activeDrag = null;
+    this.snapGuides = [];
+    this.updateCursor();
+    this.suppressContextMenuUntil = performance.now() + 300;
+    const moved = Math.hypot(clientX - drag.startClientX, clientY - drag.startClientY);
+    if (moved < 6) {
+      this.requestFrame();
+      const wx = drag.startWorld.x;
+      const wy = drag.startWorld.y;
+      window.setTimeout(() => {
+        this.callbacks.onRequestContextMenu?.({ kind: 'canvas', worldX: wx, worldY: wy }, clientX, clientY);
+      }, 0);
+      return;
+    }
+
+    const slashFrom = new Vec2(drag.startWorld.x, drag.startWorld.y);
+    const slashTo = new Vec2(drag.curWorld.x, drag.curWorld.y);
+    const slashAngle = Math.atan2(slashTo.y - slashFrom.y, slashTo.x - slashFrom.x);
+    const hitColor = RgbaColor.parse(this.bladeHitColor || '#ef4444');
+    const bladeColor = RgbaColor.parse(this.bladeColor || '#ef4444');
+    const flashColor = RgbaColor.parse(this.getFxTheme().flash);
+
+    if (drag.hitEdgeIds.size > 0 || drag.hitLabelEdgeIds.size > 0 || drag.hitNodeIds.size > 0) {
+      this.pushHistory();
+
+      if (drag.hitNodeIds.size > 0) {
+        let nodeCombo = 0;
+        for (const id of drag.hitNodeIds) {
+          const meta = drag.hitNodeMeta.get(id);
+          if (meta) {
+            this.effects.spawnNodeSplit(
+              meta.rect,
+              meta.cutPoints,
+              meta.fill,
+              meta.stroke,
+              slashAngle,
+              this.shatterBurstStyle,
+            );
+            nodeCombo += 1;
+          }
+        }
+        if (nodeCombo > 0) this.sound.play('cutNode', nodeCombo - 1);
+        this.doc.nodes = this.doc.nodes.filter((n) => !drag.hitNodeIds.has(n.id));
+        this.doc.edges = this.doc.edges.filter(
+          (ed) => !drag.hitNodeIds.has(ed.from) && !drag.hitNodeIds.has(ed.to),
+        );
+        for (const id of drag.hitNodeIds) this.selectedNodeIds.delete(id);
+      }
+
+      if (drag.hitLabelEdgeIds.size > 0) {
+        let labelCombo = 0;
+        for (const id of drag.hitLabelEdgeIds) {
+          const edge = this.doc.edges.find((ed) => ed.id === id);
+          const meta = drag.hitLabelMeta.get(id);
+          if (edge && edge.label) {
+            delete edge.label;
+            if (meta) {
+              this.effects.spawnNodeSplit(
+                meta.rect,
+                meta.cutPoints,
+                meta.fill,
+                meta.stroke,
+                slashAngle,
+                this.shatterBurstStyle,
+              );
+            }
+            labelCombo += 1;
+          }
+        }
+        if (labelCombo > 0) this.sound.play('cutNode', labelCombo - 1);
+      }
+
+      if (drag.hitEdgeIds.size > 0) {
+        let edgeCombo = 0;
+        for (const id of drag.hitEdgeIds) {
+          const meta = drag.hitEdgeMeta.get(id);
+          if (meta) {
+            this.effects.spawnEdgeCut(
+              meta.polyline,
+              meta.cutPoint,
+              meta.color,
+              slashFrom,
+              slashTo,
+              this.bladeGlowSize,
+              this.bladeCoreColor,
+              this.edgeCutBurstStyle,
+            );
+            edgeCombo += 1;
+          }
+        }
+        if (edgeCombo > 0) this.sound.play('cutEdge', edgeCombo - 1);
+        this.doc.edges = this.doc.edges.filter((ed) => !drag.hitEdgeIds.has(ed.id));
+        if (this.selectedEdgeId && drag.hitEdgeIds.has(this.selectedEdgeId)) {
+          this.selectedEdgeId = null;
+        }
+      }
+
+      this.effects.add(
+        new LineCuttingEffect(
+          slashFrom,
+          slashTo,
+          hitColor,
+          flashColor,
+          11,
+          16,
+          this.bladeGlowSize,
+          this.bladeCoreColor,
+        ),
+      );
+      this.emitChange();
+      this.notifySelection();
+    } else if (moved >= 14) {
+      this.effects.add(
+        new LineCuttingEffect(
+          slashFrom,
+          slashTo,
+          bladeColor,
+          flashColor,
+          10,
+          15,
+          this.bladeGlowSize,
+          this.bladeCoreColor,
+        ),
+      );
+      this.sound.play('slashAir');
+    }
+    this.requestFrame();
+  }
+
   private handlePointerUp(e: PointerEvent): void {
     const drag = this.activeDrag;
     if (!drag) return;
+    if (drag.kind === 'right-blade') {
+      this.finishRightBlade(drag, e.clientX, e.clientY);
+      return;
+    }
+
     this.activeDrag = null;
     this.snapGuides = [];
     this.updateCursor();
@@ -2029,137 +2216,6 @@ export class FlowCanvas {
       window.setTimeout(() => {
         this.callbacks.onRequestContextMenu?.(target, cx, cy);
       }, 0);
-      return;
-    }
-
-    if (drag.kind === 'right-blade') {
-      this.suppressContextMenuUntil = performance.now() + 300;
-      const moved = Math.hypot(e.clientX - drag.startClientX, e.clientY - drag.startClientY);
-      if (moved < 6) {
-        this.requestFrame();
-        const cx = e.clientX;
-        const cy = e.clientY;
-        const wx = drag.startWorld.x;
-        const wy = drag.startWorld.y;
-        window.setTimeout(() => {
-          this.callbacks.onRequestContextMenu?.({ kind: 'canvas', worldX: wx, worldY: wy }, cx, cy);
-        }, 0);
-        return;
-      }
-
-      const slashFrom = new Vec2(drag.startWorld.x, drag.startWorld.y);
-      const slashTo = new Vec2(drag.curWorld.x, drag.curWorld.y);
-      const slashAngle = Math.atan2(slashTo.y - slashFrom.y, slashTo.x - slashFrom.x);
-      const hitColor = RgbaColor.parse(this.bladeHitColor);
-      const bladeColor = RgbaColor.parse(this.bladeColor);
-
-      if (drag.hitEdgeIds.size > 0 || drag.hitLabelEdgeIds.size > 0 || drag.hitNodeIds.size > 0) {
-        this.pushHistory();
-
-        if (drag.hitNodeIds.size > 0) {
-          let nodeCombo = 0;
-          for (const id of drag.hitNodeIds) {
-            const meta = drag.hitNodeMeta.get(id);
-            if (meta) {
-              this.effects.spawnNodeSplit(
-                meta.rect,
-                meta.cutPoints,
-                meta.fill,
-                meta.stroke,
-                slashAngle,
-                this.shatterBurstStyle,
-              );
-              nodeCombo += 1;
-            }
-          }
-          if (nodeCombo > 0) this.sound.play('cutNode', nodeCombo - 1);
-          this.doc.nodes = this.doc.nodes.filter((n) => !drag.hitNodeIds.has(n.id));
-          this.doc.edges = this.doc.edges.filter(
-            (ed) => !drag.hitNodeIds.has(ed.from) && !drag.hitNodeIds.has(ed.to),
-          );
-          for (const id of drag.hitNodeIds) this.selectedNodeIds.delete(id);
-        }
-
-        if (drag.hitLabelEdgeIds.size > 0) {
-          let labelCombo = 0;
-          for (const id of drag.hitLabelEdgeIds) {
-            const edge = this.doc.edges.find((ed) => ed.id === id);
-            const meta = drag.hitLabelMeta.get(id);
-            if (edge && edge.label) {
-              delete edge.label;
-              if (meta) {
-                this.effects.spawnNodeSplit(
-                  meta.rect,
-                  meta.cutPoints,
-                  meta.fill,
-                  meta.stroke,
-                  slashAngle,
-                  this.shatterBurstStyle,
-                );
-              }
-              labelCombo += 1;
-            }
-          }
-          if (labelCombo > 0) this.sound.play('cutNode', labelCombo - 1);
-        }
-
-        if (drag.hitEdgeIds.size > 0) {
-          let edgeCombo = 0;
-          for (const id of drag.hitEdgeIds) {
-            const meta = drag.hitEdgeMeta.get(id);
-            if (meta) {
-              this.effects.spawnEdgeCut(
-                meta.polyline,
-                meta.cutPoint,
-                meta.color,
-                slashFrom,
-                slashTo,
-                this.bladeGlowSize,
-                this.bladeCoreColor,
-                this.edgeCutBurstStyle,
-              );
-              edgeCombo += 1;
-            }
-          }
-          if (edgeCombo > 0) this.sound.play('cutEdge', edgeCombo - 1);
-          this.doc.edges = this.doc.edges.filter((ed) => !drag.hitEdgeIds.has(ed.id));
-          if (this.selectedEdgeId && drag.hitEdgeIds.has(this.selectedEdgeId)) {
-            this.selectedEdgeId = null;
-          }
-        }
-
-        const flashColor = RgbaColor.parse(this.getFxTheme().flash);
-        this.effects.add(
-          new LineCuttingEffect(
-            slashFrom,
-            slashTo,
-            hitColor,
-            flashColor,
-            11,
-            16,
-            this.bladeGlowSize,
-            this.bladeCoreColor,
-          ),
-        );
-        this.emitChange();
-        this.notifySelection();
-      } else if (moved >= 14) {
-        const flashColor = RgbaColor.parse(this.getFxTheme().flash);
-        this.effects.add(
-          new LineCuttingEffect(
-            slashFrom,
-            slashTo,
-            bladeColor,
-            flashColor,
-            10,
-            15,
-            this.bladeGlowSize,
-            this.bladeCoreColor,
-          ),
-        );
-        this.sound.play('slashAir');
-      }
-      this.requestFrame();
       return;
     }
 
@@ -2283,6 +2339,19 @@ export class FlowCanvas {
       e.preventDefault();
       this.fitToView();
       return;
+    }
+    if (e.key === 'F2') {
+      if (this.selectedNodeIds.size === 1) {
+        e.preventDefault();
+        const [id] = [...this.selectedNodeIds];
+        this.startEditNode(id);
+        return;
+      }
+      if (this.selectedEdgeId) {
+        e.preventDefault();
+        this.startEditEdge(this.selectedEdgeId);
+        return;
+      }
     }
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();

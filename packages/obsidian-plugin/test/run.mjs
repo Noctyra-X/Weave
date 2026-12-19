@@ -577,5 +577,106 @@ await test('网址收藏（Bookmarks.md）：解析、新增、更新去重与�
   assert.equal(items[0].title, 'Linear Changelog');
 });
 
+await test('到期倒计时（Countdowns.md）：解析、状态分级、月末续期、增改删与手写兼容', () => {
+  // 日期校验 & 月末安全续期
+  assert.equal(core.isValidCountdownDate('2026-12-25'), true);
+  assert.equal(core.isValidCountdownDate('2026-02-30'), false);
+  assert.equal(core.advanceCountdownDate('2026-01-31', 'monthly'), '2026-02-28');
+  assert.equal(core.advanceCountdownDate('2028-01-31', 'monthly'), '2028-02-29');
+  assert.equal(core.advanceCountdownDate('2028-02-29', 'yearly'), '2029-02-28');
+  assert.equal(core.advanceCountdownDate('2026-11-30', 'quarterly'), '2027-02-28');
+
+  // 紧急度与文案分级
+  assert.deepEqual(core.computeCountdownStatus({ date: '2026-12-17', warnDays: 7 }, '2026-12-19'), {
+    daysLeft: -2,
+    urgency: 'expired',
+    badgeText: '已过期 2 天',
+    isAlert: true,
+  });
+  assert.deepEqual(core.computeCountdownStatus({ date: '2026-12-19', warnDays: 7 }, '2026-12-19'), {
+    daysLeft: 0,
+    urgency: 'today',
+    badgeText: '今天到期',
+    isAlert: true,
+  });
+  assert.deepEqual(core.computeCountdownStatus({ date: '2026-12-24', warnDays: 7 }, '2026-12-19'), {
+    daysLeft: 5,
+    urgency: 'urgent',
+    badgeText: '剩 5 天',
+    isAlert: true,
+  });
+  assert.deepEqual(core.computeCountdownStatus({ date: '2027-01-10', warnDays: 7 }, '2026-12-19'), {
+    daysLeft: 22,
+    urgency: 'soon',
+    badgeText: '剩 22 天',
+    isAlert: false,
+  });
+  assert.deepEqual(core.computeCountdownStatus({ date: '2027-06-01', warnDays: 7 }, '2026-12-19'), {
+    daysLeft: 164,
+    urgency: 'normal',
+    badgeText: '剩 164 天',
+    isAlert: false,
+  });
+
+  // 新增、排序、更新、续期、删除
+  const a = core.upsertCountdownInMarkdown(
+    '',
+    {
+      id: 'cd-bili',
+      title: 'B站大会员',
+      date: '2027-03-01',
+      category: '会员',
+      cycle: 'yearly',
+      warnDays: 15,
+      note: '148元/年',
+    },
+    '2026-12-19',
+  );
+  assert.equal(a.updated, false);
+  assert.match(a.markdown, /type: countdowns/);
+
+  const b = core.upsertCountdownInMarkdown(
+    a.markdown,
+    {
+      id: 'cd-gpt',
+      title: 'ChatGPT Plus',
+      date: '2026-12-22',
+      category: '会员',
+      cycle: 'monthly',
+      warnDays: 7,
+      note: '$20/月',
+    },
+    '2026-12-19',
+  );
+  let items = core.parseCountdownsMarkdown(b.markdown);
+  assert.equal(items.length, 2);
+  // 临期优先排前面
+  assert.equal(items[0].id, 'cd-gpt');
+  assert.equal(items[1].id, 'cd-bili');
+  assert.equal(items[1].warnDays, 15);
+
+  // 一键续期
+  const renewed = core.renewCountdownInMarkdown(b.markdown, 'cd-gpt', undefined, '2026-12-19');
+  assert.equal(renewed.item?.date, '2027-01-22');
+  items = core.parseCountdownsMarkdown(renewed.markdown);
+  assert.equal(items.find((x) => x.id === 'cd-gpt')?.date, '2027-01-22');
+
+  // 删除
+  const afterDel = core.removeCountdownFromMarkdown(renewed.markdown, 'cd-bili', '2026-12-19');
+  items = core.parseCountdownsMarkdown(afterDel);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'cd-gpt');
+
+  // 手写极简 Markdown 兼容解析
+  const handMd = `---\ntype: countdowns\n---\n\n## 账单\n- 2026-12-28 房租缴费 — 记得提前转账\n- 2027-01-05 腾讯视频VIP [会员]\n`;
+  const handItems = core.parseCountdownsMarkdown(handMd);
+  assert.equal(handItems.length, 2);
+  assert.equal(handItems[0].title, '房租缴费');
+  assert.equal(handItems[0].category, '账单');
+  assert.equal(handItems[0].note, '记得提前转账');
+  assert.equal(handItems[1].title, '腾讯视频VIP');
+  assert.equal(handItems[1].category, '会员');
+});
+
 console.log(`\n${passed} 通过，${failed} 失败`);
 if (failed > 0) process.exit(1);
